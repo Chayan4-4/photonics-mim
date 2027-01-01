@@ -1,2 +1,17 @@
-# photonics-mim
-A web application for plotting &amp; analyzing transmittance spectra exported from COMSOL Multiphysics (v6+). Designed for plasmonic Metal-Insulator-Metal (MIM) refractive index and structural sensor simulations, Started on July, 2026.
+# COMSOL-mim-sensor-spectrum-analyzer
+A lightweight, client-side web app for analyzing transmittance spectra exported from COMSOL Multiphysics (v6+). Built for plasmonic MIM sensor simulations—everything runs locally in your browser with no backend required.
+Features
+1D & 2D Sweep Analysis: Supports single-parameter sweeps (with optional alternate-axis re-plotting and FoM sensitivity locking) and 2D nested sweeps (index $\times$ structural).
+Auto Format & Unit Detection: Reads append-as-row and append-as-column exports (.txt, .csv, .dat, .data), auto-converts $\text{nm} \to \mu\text{m}$, supports drag-and-drop, and includes a built-in reference dataset.
+Spline-Interpolated Metrics: Computes $\lambda_{\text{res}}$, dip strength (%), FWHM, Sensitivity (linear fit or local slope), $\text{FoM}$, $Q$-factor, and Detection Accuracy.
+Interactive & Exportable: Clickable legend chips to toggle curves, CSV table export, PDF multi-page chart export, and localStorage settings persistence.
+
+Files:
+mim_sensor_analyzer.html — Main single-file web app (HTML, CSS, JS)
+site.webmanifest — Web app manifest
+7 favicon / app icon files (favicon.ico, favicon.svg, favicon-96x96.png, apple-touch-icon.png, etc.)
+README.md — Documentation
+
+Dependencies 
+(CDN)Plotly.js (v2.27.0)
+html2canvas (v1.4.1) & jsPDF (v2.5.1)
