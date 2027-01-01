@@ -1,0 +1,2839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>COMSOL MIM Sensor Spectrum Analyzer</title>
+  <link rel="icon" type="image/png" href="/favicon-96x96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="shortcut icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-title" content="MIM" />
+<link rel="manifest" href="/site.webmanifest" />
+  <!-- Plotly.js CDN -->
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <!-- html2canvas + jsPDF CDN, used only for the "Export Charts as PDF" button -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #38bdf8;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 24px;
+      color: var(--accent);
+    }
+    .controls {
+      background: var(--card);
+      padding: 20px;
+      border-radius: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    label {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    input[type="text"], input[type="file"], input[type="number"] {
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 6px;
+    }
+    /* Hide the up/down spinner arrows on number inputs (start/step/end fields) */
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+      appearance: textfield;
+    }
+    .checkbox-row {
+      flex-direction: row !important;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      font-size: 14px;
+    }
+    .checkbox-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    button {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: bold;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      align-self: flex-end;
+    }
+    button:hover { opacity: 0.9; }
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+      gap: 20px;
+    }
+    .plot-card {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      min-height: 400px;
+    }
+    .plot-card > div[id^="plot"] {
+      width: 100%;
+      height: 420px;
+    }
+    /* A plain CSS legend for the transmittance plot, used instead of Plotly's
+       native legend. Plotly's horizontal-legend wrapping (entrywidth/
+       entrywidthmode) computes wrapping once at draw time based on the
+       container width it has *then* — in a responsive grid layout that width
+       often isn't final yet, so it can lock into a single, overflowing row.
+       flex-wrap never has that problem. */
+    .custom-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding: 12px 6px 2px 6px;
+      margin-top: 6px;
+      border-top: 1px solid #334155;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .custom-legend .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .custom-legend .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .custom-legend .legend-swatch.dip-swatch {
+      border-radius: 50%;
+      background: transparent !important;
+      border: 2px solid #facc15;
+    }
+    .alt-param-box {
+      display: none;
+    }
+    .alt-param-box .hint {
+      width: 100%;
+      color: var(--muted);
+      font-size: 13px;
+      margin: -8px 0 4px 0;
+    }
+    .ref-file-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .ref-file-row button {
+      padding: 6px 12px;
+      font-size: 12.5px;
+      align-self: auto;
+    }
+    #uploadGroup.drop-target { outline: 2px dashed var(--accent); outline-offset: 8px; border-radius: 8px; }
+    #uploadGroup .drop-hint { color: var(--muted); font-weight: normal; }
+    #refFileStatus {
+      font-size: 12px;
+      color: var(--accent);
+      margin-top: 4px;
+      min-height: 14px;
+    }
+    #parseStatus {
+      font-size: 12px;
+      color: #facc15;
+      margin-top: 2px;
+      min-height: 14px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 20px;
+    }
+    .modal-box {
+      background: var(--card);
+      border-radius: 12px;
+      max-width: 720px;
+      width: 100%;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 24px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      overflow: hidden; /* only the pre block scrolls, see below */
+      box-sizing: border-box;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 4px;
+      flex-shrink: 0; /* never let the title get squeezed by long sample content */
+    }
+    .modal-header h3 {
+      margin: 0;
+      color: var(--accent);
+      line-height: 1.35;
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow-wrap: break-word;
+    }
+    .modal-close {
+      width: auto;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 22px;
+      line-height: 1;
+      padding: 0 4px;
+      cursor: pointer;
+      align-self: flex-start;
+      flex-shrink: 0;
+    }
+    .modal-close:hover { color: var(--text); opacity: 1; }
+    .format-tabs { display: flex; gap: 8px; margin-top: 10px; flex-shrink: 0; }
+    .format-tabs button.format-tab {
+      width: auto; align-self: auto; padding: 6px 12px; font-size: 13px;
+      background: transparent; color: var(--muted); border: 1px solid #334155;
+    }
+    .format-tabs button.format-tab.active { color: var(--accent); border-color: var(--accent); }
+    .modal-desc {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 8px 0 12px 0;
+      line-height: 1.6;
+      flex-shrink: 0; /* never let the description get squeezed by long sample content */
+    }
+    .modal-box pre {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 14px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text);
+      overflow: auto;
+      white-space: pre;
+      margin: 0;
+      /* This is the ONLY element inside the modal that shrinks/scrolls.
+         min-height: 0 is required here — without it, a flex child with
+         overflow content refuses to shrink below its content size, which
+         is exactly what was pushing the header/description out of view
+         (making the modal look "collapsed") on short mobile viewports. */
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+    .metrics {
+      background: var(--card);
+      padding: 16px;
+      border-radius: 12px;
+      margin-top: 24px;
+      overflow-x: auto;
+    }
+    .table-wrapper {
+      max-height: 480px;
+      overflow-y: auto;
+      overflow-x: auto;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      margin-top: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      border-bottom: 1px solid #334155;
+      padding: 10px 12px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    th {
+      color: var(--accent);
+      background: #16233b;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+    tbody tr:nth-child(even) { background: rgba(148, 163, 184, 0.05); }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.1); }
+    tbody td { font-variant-numeric: tabular-nums; }
+    tbody tr:last-child td { border-bottom: none; }
+    .export-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin: 14px 0 4px 0;
+    }
+    .export-row button {
+      align-self: auto;
+      padding: 8px 16px;
+      font-size: 13px;
+    }
+    /* Attention animation: turned on (via JS adding .attn) once Analyze has
+       run and the plots/table are populated, so the user notices the export
+       buttons are now usable. Removed on hover/click or when disabled again.
+       A slow, subtle gradient sweeps around the existing border only — the
+       button's size, padding and text are never touched. */
+    .export-row button.attn {
+      border: 2px solid transparent;
+      background:
+        linear-gradient(var(--card), var(--card)) padding-box,
+        linear-gradient(90deg, var(--accent) 0%, #818cf8 50%, var(--accent) 100%) border-box;
+      background-size: 100% 100%, 250% 100%;
+      background-position: 0 0, 0% 0;
+      animation: exportBorderFlow 3s linear 3;
+    }
+    @keyframes exportBorderFlow {
+      0%   { background-position: 0 0, 0% 0; }
+      100% { background-position: 0 0, 250% 0; }
+    }
+    footer.app-footer {
+      background: var(--card);
+      padding: 20px 24px;
+      border-radius: 12px;
+      margin-top: 24px;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.7;
+    }
+    footer.app-footer h4 {
+      color: var(--accent);
+      margin: 0 0 10px 0;
+      font-size: 15px;
+    }
+    footer.app-footer ul {
+      margin: 0 0 14px 0;
+      padding-left: 20px;
+    }
+    footer.app-footer a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    footer.app-footer a:hover {
+      text-decoration: underline;
+    }
+    footer.app-footer .dev-line {
+      border-top: 1px solid #334155;
+      padding-top: 12px;
+      margin-top: 4px;
+    }
+
+
+    /* ---- Range input: start/step/end  <->  manual comma-separated values ---- */
+    .range-row { display: flex; align-items: center; gap: 6px; }
+    .range-fields { display: flex; gap: 6px; }
+    .range-group[data-mode="manual"] .range-fields { display: none; }
+    .range-group[data-mode="range"] .manual-field { display: none; }
+    .manual-field { flex: 1 1 230px; min-width: 0; width: 230px; box-sizing: border-box; }
+    .range-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .range-hint:empty { display: none; }
+    .icon-btn {
+      width: 34px; height: 34px; padding: 0; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: transparent; color: var(--muted);
+      border: 1px solid #334155; border-radius: 6px;
+      font-weight: normal; align-self: auto;
+    }
+    .range-row .icon-btn { align-self: stretch; height: auto; }
+    .icon-btn:hover { color: var(--accent); border-color: var(--accent); opacity: 1; }
+    .icon-btn svg { width: 16px; height: 16px; }
+    .range-group[data-mode="manual"] .icon-btn { color: var(--accent); border-color: var(--accent); }
+    .range-group[data-mode="range"] .ic-range,
+    .range-group[data-mode="manual"] .ic-list { display: none; }
+
+    /* ---- Clickable curve legend (show / hide individual curves) ---- */
+    .custom-legend { gap: 6px 8px; align-items: center; }
+    .custom-legend button.legend-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 10px 3px 8px; width: auto; align-self: auto;
+      background: transparent; color: var(--text);
+      font: inherit; font-weight: normal; white-space: nowrap;
+      border: 1px solid #334155; border-radius: 999px; cursor: pointer;
+    }
+    .custom-legend button.legend-chip:hover { border-color: var(--muted); opacity: 1; }
+    .custom-legend button.legend-chip.off { color: var(--muted); }
+    .custom-legend button.legend-chip.off .legend-swatch {
+      background: transparent !important;
+      box-shadow: inset 0 0 0 2px var(--c);
+    }
+    .custom-legend .legend-actions { margin-left: auto; display: inline-flex; gap: 2px; }
+    .custom-legend button.legend-link {
+      width: auto; align-self: auto; padding: 2px 8px;
+      background: transparent; color: var(--muted);
+      font: inherit; font-weight: normal; border: none; border-radius: 6px;
+    }
+    .custom-legend button.legend-link:hover { color: var(--accent); opacity: 1; }
+
+    /* ---- Mobile responsiveness ---- */
+    @media (max-width: 640px)  { 
+      body { padding: 10px; }
+      h1 { font-size: 22px; margin-bottom: 16px; }
+      .controls {
+        padding: 14px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      .input-group { width: 100%; }
+      input[type="text"] { width: 100% !important; box-sizing: border-box; }
+      input[type="file"] { width: 100%; box-sizing: border-box; }
+      button { width: 100%; align-self: stretch; }
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+      .plot-card {
+        min-height: 320px;
+        padding: 10px;
+      }
+      .metrics { padding: 12px; }
+      table { font-size: 12px; }
+      th, td { padding: 6px; }
+      .table-wrapper { max-height: 360px; }
+      .export-row button { width: 100%; }
+      footer.app-footer { padding: 14px 16px; font-size: 12.5px; }
+      /* --- Modal mobile fix without affecting layout or pushing graphs --- */
+.modal-overlay {
+  padding: 10px;
+}
+.modal-box { 
+  padding: 16px; 
+  max-height: 80vh;
+  width: 100% !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+.modal-box pre {
+  max-width: 100%;
+  overflow: auto;
+}
+      .modal-header { gap: 8px; }
+      .modal-header h3 { font-size: 16px; }
+      .modal-close { font-size: 20px; padding: 0 2px; }
+      .modal-desc { font-size: 12px; }
+      .custom-legend { font-size: 11px; gap: 6px 10px; padding-top: 10px; }
+      .custom-legend .legend-swatch { width: 10px; height: 10px; }
+      .ref-file-row { flex-direction: column; }
+      .ref-file-row button { width: 100%; }
+    }
+
+    /* ---- 2-line summary & toggle strip under Sensitivity plot ---- */
+.sens-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 6px 2px 6px;
+  margin-top: 6px;
+  border-top: 1px solid #334155;
+  font-size: 12px;
+  color: var(--text);
+}
+.sens-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sens-toggle-group {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.sens-pill {
+  width: auto;
+  align-self: auto;
+  padding: 2px 9px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid #334155;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: normal;
+  cursor: pointer;
+}
+.sens-pill:hover { border-color: var(--muted); opacity: 1; }
+.sens-pill.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.1);
+}
+.sens-delta {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sens-row-bottom {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sens-row-bottom strong { color: var(--text); font-weight: 600; }
+
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>Graph Generator from COMSOL.v6+ export format </h1>
+
+  <div class="controls">
+    <div class="input-group" id="uploadGroup">
+      <label>COMSOL Data File (.txt, .csv, .dat, table) <span class="drop-hint">or drag &amp; drop</span></label>
+     <input type="file" id="fileInput" accept=".txt,.csv,.dat,.data">
+     <div class="ref-file-row">
+       <button type="button" class="secondary" id="useRefBtn" onclick="useReferenceFile()">Use Reference File</button>
+       <button type="button" class="secondary" onclick="openFormatModal()">View Sample Format</button>
+     </div>
+     <div id="refFileStatus"></div>
+     <div id="parseStatus"></div>
+    </div>
+    <div class="input-group">
+      <label>Sweep Type</label>
+      <div class="checkbox-row" style="gap:14px;">
+        <label style="display:flex; align-items:center; gap:5px; font-size:14px; color:var(--text); cursor:pointer;">
+          <input type="radio" name="sweepMode" id="mode1D" value="1D" checked onchange="setSweepMode()"> 1 Parameter
+        </label>
+        <label style="display:flex; align-items:center; gap:5px; font-size:14px; color:var(--text); cursor:pointer;">
+          <input type="radio" name="sweepMode" id="mode2D" value="2D" onchange="setSweepMode()"> 2 Parameters (nested sweep)
+        </label>
+      </div>
+    </div>
+    <div class="input-group" id="oneDParamControls">
+      <label>Parameter Name (e.g. Refractive Index)</label>
+      <input type="text" id="paramName" value="Refractive Index (n)">
+    </div>
+    <div class="input-group" id="oneDParamRange">
+      <label>Parameter Range</label>
+      <div class="range-group" data-range data-mode="range">
+        <div class="range-row">
+          <div class="range-fields">
+            <input type="number" id="paramStart" data-role="start" placeholder="start" step="any" style="width: 80px;" value="1">
+            <input type="number" id="paramStep" data-role="step" placeholder="step" step="any" style="width: 80px;" value="0.1">
+            <input type="number" id="paramEnd" data-role="end" placeholder="end" step="any" style="width: 80px;" value="1.4">
+          </div>
+          <input type="text" class="manual-field" id="paramManual" data-role="manual" placeholder="1, 1.1, 1.25, 1.5" autocomplete="off">
+          <button type="button" class="icon-btn" onclick="toggleRangeMode(this)" title="Enter values manually" aria-label="Enter values manually"><svg class="ic-list" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.5" cy="4" r=".7" fill="currentColor"/><circle cx="2.5" cy="8" r=".7" fill="currentColor"/><circle cx="2.5" cy="12" r=".7" fill="currentColor"/></svg><svg class="ic-range" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.7" fill="var(--card)"/><circle cx="10.5" cy="11" r="1.7" fill="var(--card)"/></svg></button>
+        </div>
+        <div class="range-hint" data-role="hint" data-text-range="Start, step, end. Blank fields default to 1, 0.1 and one value per curve." data-text-manual="Comma-separated, one value per curve.">Start, step, end. Blank fields default to 1, 0.1 and one value per curve.</div>
+      </div>
+    </div>
+
+    <!-- 2D nested-sweep controls: hidden unless "2 Parameters" mode is selected.
+         The file must contain values.length(index) x values.length(structural)
+         curves, laid out as a nested COMSOL sweep (one parameter changes every
+         curve, the other changes every N curves). "Index parameter" is the one
+         you compute sensitivity against (e.g. refractive index, n); "Structural
+         parameter" is the one you want the final Sensitivity/FoM/Q/Dip plotted
+         against (e.g. gap, radius, thickness). -->
+    <div class="input-group alt-param-box" id="twoDIndexControls" style="display:none;">
+      <label>Index Parameter (sensitivity driver, e.g. n)</label>
+      <input type="text" id="idxParamName" value="Refractive Index (n)">
+      <div class="range-group" data-range data-mode="range" style="margin-top:4px;">
+        <div class="range-row">
+          <div class="range-fields">
+            <input type="number" id="idxStart" data-role="start" placeholder="start" step="any" style="width: 70px;" value="1.0">
+            <input type="number" id="idxStep" data-role="step" placeholder="step" step="any" style="width: 70px;" value="0.1">
+            <input type="number" id="idxEnd" data-role="end" placeholder="end" step="any" style="width: 70px;" value="1.2">
+          </div>
+          <input type="text" class="manual-field" id="idxManual" data-role="manual" placeholder="1, 1.1, 1.25" autocomplete="off">
+          <button type="button" class="icon-btn" onclick="toggleRangeMode(this)" title="Enter values manually" aria-label="Enter values manually"><svg class="ic-list" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.5" cy="4" r=".7" fill="currentColor"/><circle cx="2.5" cy="8" r=".7" fill="currentColor"/><circle cx="2.5" cy="12" r=".7" fill="currentColor"/></svg><svg class="ic-range" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.7" fill="var(--card)"/><circle cx="10.5" cy="11" r="1.7" fill="var(--card)"/></svg></button>
+        </div>
+        <div class="range-hint" data-role="hint" data-text-range="" data-text-manual="Comma-separated, one value per curve."></div>
+      </div>
+    </div>
+    <div class="input-group alt-param-box" id="twoDStructControls" style="display:none;">
+      <label>Structural Parameter (final x-axis, e.g. gap)</label>
+      <input type="text" id="structParamName" value="Gap (nm)">
+      <div class="range-group" data-range data-mode="range" style="margin-top:4px;">
+        <div class="range-row">
+          <div class="range-fields">
+            <input type="number" id="structStart" data-role="start" placeholder="start" step="any" style="width: 70px;" value="80">
+            <input type="number" id="structStep" data-role="step" placeholder="step" step="any" style="width: 70px;" value="20">
+            <input type="number" id="structEnd" data-role="end" placeholder="end" step="any" style="width: 70px;" value="120">
+          </div>
+          <input type="text" class="manual-field" id="structManual" data-role="manual" placeholder="80, 100, 120" autocomplete="off">
+          <button type="button" class="icon-btn" onclick="toggleRangeMode(this)" title="Enter values manually" aria-label="Enter values manually"><svg class="ic-list" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.5" cy="4" r=".7" fill="currentColor"/><circle cx="2.5" cy="8" r=".7" fill="currentColor"/><circle cx="2.5" cy="12" r=".7" fill="currentColor"/></svg><svg class="ic-range" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.7" fill="var(--card)"/><circle cx="10.5" cy="11" r="1.7" fill="var(--card)"/></svg></button>
+        </div>
+        <div class="range-hint" data-role="hint" data-text-range="" data-text-manual="Comma-separated, one value per curve."></div>
+      </div>
+    </div>
+    <div class="input-group alt-param-box" id="twoDOrderControls" style="display:none;">
+      <label>File Sweep Order</label>
+      <select id="sweepOrder2D" style="background:#0f172a; border:1px solid #334155; color:var(--text); padding:8px 12px; border-radius:6px;">
+        <option value="struct_outer">Structural outer, Index inner (struct1: g1,g2 → n: n1,n2 → ...)</option>
+        <option value="idx_outer">Index outer, Structural inner (n: n1,n2 → struct: g1,g2 → ...)</option>
+      </select>
+      <div style="font-size:12px; color:var(--muted); margin-top:4px;">
+        Not sure which? 1st parameter listed =outer loop.
+        Whichever cycles fastest (changes every curve) is the "inner" one.
+      </div>
+    </div>
+    <div class="input-group">
+      <label>&nbsp;</label>
+      <div class="checkbox-row">
+        <input type="checkbox" id="showDipMarkers" checked onchange="onToggleDipMarkers()">
+        <span>Show resonance dip </span>
+      </div>
+    </div>
+    <button id="analyzeBtn" onclick="processData()">Analyze Data</button>
+  </div>
+
+  <div class="grid" id="oneDGrid">
+    <div class="plot-card">
+      <div id="plotTransmittance"></div>
+      <div class="custom-legend" id="transmittanceLegend"></div>
+    </div>
+    <div class="plot-card">
+    <div id="plotSensitivity"></div>
+    <div class="sens-strip" id="sensitivityStrip"></div> </div>
+    <div class="plot-card" id="plotFoM"></div>
+    <div class="plot-card" id="plotDipStrength"></div>
+  </div>
+
+  <!-- 2D-mode output: reference-curve overview + Sensitivity/FoM/Q/Dip all
+       plotted against the STRUCTURAL parameter, hidden unless 2D mode is active. -->
+  <div class="grid" id="twoDGrid" style="display:none;">
+    <div class="plot-card">
+      <div id="plotTransmittance2D"></div>
+      <div class="custom-legend" id="transmittanceLegend2D"></div>
+    </div>
+    <div class="plot-card" id="plotSensitivity2D"></div>
+    <div class="plot-card" id="plotFoM2D"></div>
+    <div class="plot-card" id="plotQuality2D"></div>
+    <div class="plot-card" id="plotDipStrength2D"></div>
+  </div>
+
+  <div class="metrics" id="twoDMetrics" style="display:none;">
+    <h3>2D Sweep — Metrics vs Structural Parameter</h3>
+    <div id="summaryText2D">Upload a file and hit Analyze to see summary results.</div>
+    <div class="table-wrapper">
+      <table id="metricsTable2D" style="display:none;">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th id="structColHeader">Structural Value</th>
+            <th>Sensitivity (nm/unit)</th>
+            <th>λ<sub>res</sub> (ref index) (µm)</th>
+            <th>FWHM (ref index) (µm)</th>
+            <th>FoM</th>
+            <th>Quality Factor (Q)</th>
+            <th>Dip Strength (%)</th>
+          </tr>
+        </thead>
+        <tbody id="metricsBody2D"></tbody>
+      </table>
+    </div>
+    <div style="font-size:12px; color:var(--muted); margin-top:8px;">
+      FWHM, λ<sub>res</sub>, Q and Dip Strength at each structural value are taken from its <strong>first</strong> index-parameter curve (the reference curve). Sensitivity is the slope of a linear fit of λ<sub>res</sub> vs the index parameter, across all index values at that structural value.
+    </div>
+  </div>
+
+  <div class="controls alt-param-box" id="altParamBox">
+    <p class="hint">
+      When plotting against a <strong>structural</strong> parameter (radius, gap, thickness, etc.) rather than
+      an analyte/RIU sweep, the FoM chart can end up nearly flat. Check the box below to keep FoM based on the primary parameter's sensitivity instead.
+    </p>
+    <div class="input-group">
+      <label>Alternate Parameter Name</label>
+      <input type="text" id="paramName2" value="" style="width: 250px;" placeholder="e.g. Length (nm)">
+    </div>
+    <div class="input-group">
+      <label>Alternate Parameter Range</label>
+      <div class="range-group" data-range data-mode="range">
+        <div class="range-row">
+          <div class="range-fields">
+            <input type="number" id="paramStart2" data-role="start" placeholder="start" step="any" style="width: 80px;" >
+            <input type="number" id="paramStep2" data-role="step" placeholder="step" step="any" style="width: 80px;" >
+            <input type="number" id="paramEnd2" data-role="end" placeholder="end" step="any" style="width: 80px;" >
+          </div>
+          <input type="text" class="manual-field" id="paramManual2" data-role="manual" placeholder="2, 4, 6, 10" autocomplete="off">
+          <button type="button" class="icon-btn" onclick="toggleRangeMode(this)" title="Enter values manually" aria-label="Enter values manually"><svg class="ic-list" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.5" cy="4" r=".7" fill="currentColor"/><circle cx="2.5" cy="8" r=".7" fill="currentColor"/><circle cx="2.5" cy="12" r=".7" fill="currentColor"/></svg><svg class="ic-range" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 5h12M2 11h12"/><circle cx="6" cy="5" r="1.7" fill="var(--card)"/><circle cx="10.5" cy="11" r="1.7" fill="var(--card)"/></svg></button>
+        </div>
+        <div class="range-hint" data-role="hint" data-text-range="Start, step, end. Blank fields default to 1, 0.1 and one value per curve." data-text-manual="Comma-separated, one value per curve.">Start, step, end. Blank fields default to 1, 0.1 and one value per curve.</div>
+      </div>
+    </div>
+    <div class="input-group">
+      <label>&nbsp;</label>
+      <div class="checkbox-row">
+        <input type="checkbox" id="lockSensitivity">
+        <span>Lock FoM to primary parameter's sensitivity</span>
+      </div>
+    </div>
+    <button class="secondary" onclick="plotAlternateParam()">Plot vs Alternate Parameter</button>
+  </div>
+
+  <div class="metrics">
+    <h3>Extracted Performance Metrics</h3>
+    <div id="summaryText">Upload a file and hit Analyze to see summary results.</div>
+    <div class="table-wrapper">
+      <table id="metricsTable" style="display:none;">
+        <thead>
+          <tr>
+            <th>Curve </th>
+            <th id="paramColHeader">Parameter Value</th>
+            <th>Resonant Wavelength λ<sub>res</sub> (um)</th>
+            <th>FoM</th>
+            <th>Dip Strength (%)</th>
+            <th>FWHM (um)</th>
+            <th>Quality Factor (Q)</th>
+            <th>Detection Accuracy (um⁻¹)</th>
+          </tr>
+        </thead>
+        <tbody id="metricsBody"></tbody>
+      </table>
+    </div>
+    <div class="export-row">
+      <button class="secondary" id="exportCsvBtn" onclick="exportTableAsCSV()" disabled>Export Table (CSV)</button>
+      <button class="secondary" id="exportPdfBtn" onclick="exportChartsAsPDF()" disabled>Export All Charts (PDF)</button>
+    </div>
+  </div>
+<!-- Detection Accuracy = 1 / FWHM
+Quality Factor Q = λ<sub>res</sub> / FWHM. 
+Figure of Merit FoM = |Sensitivity| / FWHM. -->
+  <footer class="app-footer">
+    <h4>Instructions</h4>
+    <ul>
+      <li>It works on your device <strong>offline</strong>. Your data never goes out from your device at all. So, if it lags it's probably <strong>your device's fault 🫡</strong></li>
+      <li>Wavelength is read in <strong>micrometers (µm)</strong>. If the file header says <strong>nm</strong>, it is converted to µm automatically</li>
+      <li>Sensitivity is obtained from a <strong>linear fit</strong> (y = mx + c) of resonant wavelength vs. the swept parameter.</li>
+      <li>Dips and FWHM use <strong>spline-interpolated</strong> values instead of raw grid points, so a coarse wavelength step is fine—no need for long, ultra-fine simulations for testing.</li>
+      <li>Default, comsol exports in append by row. Pls check with "View Sample Format" if your data format matches.</li>
+      <li>If any formula/result/graph is incorrect, double check & then please contact through mail</li>
+    </ul>
+    <div class="dev-line">
+      C <strong>4-4</strong> — Photonics, 52530&nbsp;|&nbsp;
+      Questions or suggestions? <a href="mailto:chayandbd@gmail.com?subject=Feedback%20on%20MIM%20Spectrum%20Analyzer">Mail</a>
+    </div>
+  </footer>
+</div>
+
+<div class="modal-overlay" id="formatModalOverlay" onclick="if(event.target===this) closeFormatModal()">
+  <div class="modal-box">
+    <div class="modal-header">
+      <h3>Expected Format</h3>
+      <button class="modal-close" position="auto" onclick="closeFormatModal()" aria-label="Close">&times;</button>
+    </div>
+    <div class="format-tabs">
+      <button type="button" class="format-tab" id="formatTabRow" onclick="showSampleFormat('row')">Append as row</button>
+      <button type="button" class="format-tab" id="formatTabColumn" onclick="showSampleFormat('column')">Append as column</button>
+    </div>
+    <p class="modal-desc" id="formatModalDesc"></p>
+    <pre id="formatModalContent"></pre>
+  </div>
+</div>
+
+<script>
+const REFERENCE_DATA_TEXT = `
+% Model:              Assignment-2.mph
+% Version:            COMSOL 6.1.0.282
+% Date:               Jul 29 2026, 02:35
+% Dimension:          1
+% Nodes:              195
+% Expressions:        1
+% Description:        Global
+% c_const/freq (µm)       Value
+2.2999999999999994        0.22992123413963872
+2.4999999999999996        0.1797601067898717
+2.6999999999999993        0.1248347185220945
+2.8999999999999995        0.07253544754458038
+3.0999999999999996        0.03365538146941259
+3.3000000000000003        0.01609328982024806
+3.5                       0.02006134219295714
+3.6999999999999997        0.03934139551911013
+3.9                       0.06609828187195203
+4.1                       0.09432947896268694
+4.299999999999999         0.12063685523599742
+4.5                       0.1435975822842548
+4.699999999999999         0.1629294289640618
+4.8999999999999995        0.17889072016153618
+5.1                       0.19193863868796307
+5.300000000000001         0.20256094802579566
+5.5                       0.21120418987472928
+5.699999999999999         0.2182499924396239
+5.8999999999999995        0.2240132192702596
+6.1                       0.22874881953293308
+6.299999999999999         0.23266122390997493
+6.499999999999998         0.235913619882544
+6.7                       0.23863610496274812
+6.9                       0.24093247072914145
+7.1                       0.24288568628226181
+7.3                       0.24456226042839138
+7.499999999999999         0.24601568252673978
+7.699999999999998         0.24728912541562795
+7.899999999999999         0.24841756597990305
+8.099999999999998         0.24942944948312193
+8.3                       0.2503479979518737
+8.5                       0.25119224122906
+8.7                       0.25197783180305566
+8.899999999999999         0.252717690698304
+9.1                       0.25342252138153387
+9.299999999999999         0.2541012199061159
+9.5                       0.2547612035187505
+9.699999999999998         0.25540867484803453
+9.9                       0.25604883504086934
+2.2999999999999994        0.2794543431270397
+2.4999999999999996        0.24726289529719495
+2.6999999999999993        0.21181700401706782
+2.8999999999999995        0.17114223259738154
+3.0999999999999996        0.12662091990159335
+3.3000000000000003        0.08303605687408397
+3.5                       0.04722148010495459
+3.6999999999999997        0.02510333031800984
+3.9                       0.018858969928181417
+4.1                       0.026395622212284003
+4.299999999999999         0.043181627885988796
+4.5                       0.06453356843911855
+4.699999999999999         0.0869192151173611
+4.8999999999999995        0.10819650042663188
+5.1                       0.127319411475481
+5.300000000000001         0.14394249417700536
+5.5                       0.15810618769415521
+5.699999999999999         0.17003309355963003
+5.8999999999999995        0.18001122516178245
+6.1                       0.18833336199936024
+6.299999999999999         0.1952689959295891
+6.499999999999998         0.20105387805206718
+6.7                       0.20588843529010345
+6.9                       0.2099402572107285
+7.1                       0.21334813719401932
+7.3                       0.21622641740033327
+7.499999999999999         0.21866906427453323
+7.699999999999998         0.22075325106438734
+7.899999999999999         0.22254239732657372
+8.099999999999998         0.22408869459428699
+8.3                       0.22543517945535607
+8.5                       0.2266174226544556
+8.7                       0.22766489983330035
+8.899999999999999         0.22860210093066854
+9.1                       0.2294494330341851
+9.299999999999999         0.23022394296406098
+9.5                       0.23093991222133273
+9.699999999999998         0.23160933628275251
+9.9                       0.23224231597273742
+2.2999999999999994        0.30865426249903627
+2.4999999999999996        0.2809492164507472
+2.6999999999999993        0.2568757422719852
+2.8999999999999995        0.2320694438897273
+3.0999999999999996        0.2039011297256345
+3.3000000000000003        0.17140989428292663
+3.5                       0.13549550995488613
+3.6999999999999997        0.0989731733129191
+3.9                       0.06604140657769106
+4.1                       0.040990259127110656
+4.299999999999999         0.026631238413012393
+4.5                       0.023376287265032263
+4.699999999999999         0.029483934594871048
+4.8999999999999995        0.0421012858339986
+5.1                       0.05833203826543632
+5.300000000000001         0.07586267364942358
+5.5                       0.09313155270432304
+5.699999999999999         0.10923321579472031
+5.8999999999999995        0.1237364442230663
+6.1                       0.13651273497625452
+6.299999999999999         0.14760757204644093
+6.499999999999998         0.15715498064888628
+6.7                       0.16532535708512036
+6.9                       0.17229582111495031
+7.1                       0.1782346954428923
+7.3                       0.18329437160088996
+7.499999999999999         0.18760891312853134
+7.699999999999998         0.19129418368713832
+7.899999999999999         0.19444920735592197
+8.099999999999998         0.1971580315719234
+8.3                       0.19949169839924277
+8.5                       0.20151012394829113
+8.7                       0.2032637957800533
+8.899999999999999         0.20479525818775102
+9.1                       0.20614038667940016
+9.299999999999999         0.20732946790165396
+9.5                       0.2083881075622536
+9.699999999999998         0.2093379898569945
+9.9                       0.21019751086583569
+2.2999999999999994        0.3369838737682346
+2.4999999999999996        0.3034570299918732
+2.6999999999999993        0.27994349779637595
+2.8999999999999995        0.2611724406829139
+3.0999999999999996        0.24354240003635197
+3.3000000000000003        0.22458718235258884
+3.5                       0.2027542633899586
+3.6999999999999997        0.17741067985786124
+3.9                       0.14895291611852557
+4.1                       0.11886783548879507
+4.299999999999999         0.0895709506232293
+4.5                       0.06391034116971342
+4.699999999999999         0.04441531112090587
+4.8999999999999995        0.032590537297424324
+5.1                       0.028595428233408236
+5.300000000000001         0.03142283466154276
+5.5                       0.03939770886890394
+5.699999999999999         0.05070462924207302
+5.8999999999999995        0.06374996308688255
+6.1                       0.07732000289919057
+6.299999999999999         0.09059069097193652
+6.499999999999998         0.10306292634423508
+6.7                       0.11447729366220892
+6.9                       0.12473619398577845
+7.1                       0.13384320096993785
+7.3                       0.14186005041564534
+7.499999999999999         0.14887806339359197
+7.699999999999998         0.15500015278037016
+7.899999999999999         0.16033008816234667
+8.099999999999998         0.1649665115836065
+8.3                       0.16899994680150815
+8.5                       0.172511626971287
+8.7                       0.17557338050187551
+8.899999999999999         0.17824809609562614
+9.1                       0.18059047320120203
+9.299999999999999         0.18264788218062858
+9.5                       0.18446123403275005
+9.699999999999998         0.18606580492548297
+9.9                       0.18749198925566032
+2.2999999999999994        0.37431500557463204
+2.4999999999999996        0.32848418050971767
+2.6999999999999993        0.29814876959989295
+2.8999999999999995        0.2773886791026521
+3.0999999999999996        0.26197372780243017
+3.3000000000000003        0.24894820865266368
+3.5                       0.23619601131504533
+3.6999999999999997        0.22219299223774736
+3.9                       0.20591449181050583
+4.1                       0.1868435841094391
+4.299999999999999         0.16502810307315163
+4.5                       0.14112909746135446
+4.699999999999999         0.11639550599992375
+4.8999999999999995        0.09250875268290831
+5.1                       0.07128552156929928
+5.300000000000001         0.0543021199064118
+5.5                       0.042566288823683573
+5.699999999999999         0.036357930249135514
+5.8999999999999995        0.03528101405455558
+6.1                       0.03847100626710095
+6.299999999999999         0.044852347655779334
+6.499999999999998         0.05335601060096261
+6.7                       0.06305597278542406
+6.9                       0.07322684998311377
+7.1                       0.08334613562443682
+7.3                       0.09306685037002152
+7.499999999999999         0.10217980024465459
+7.699999999999998         0.1105765991336846
+7.899999999999999         0.11821845844329369
+8.099999999999998         0.12511203914290042
+8.3                       0.13129183626271773
+8.5                       0.1368078915561755
+8.7                       0.1417175476776337
+8.899999999999999         0.14608012378032348
+9.1                       0.1499536305383658
+9.299999999999999         0.1533928683086257
+9.5                       0.156448439269551
+9.699999999999998         0.15916634694186632
+9.9                       0.16158796045780327
+`;
+
+const SAMPLE_FORMAT_TEXT = `
+% Model:              Reference.mph
+% Version:            COMSOL 6.1.0.282
+% Date:               Jul 29 2026, 02:35
+% Dimension:          1
+% Nodes:              195
+% Expressions:        1
+% Description:        Global
+% c_const/freq (µm)       Value
+2.30                      0.2299
+2.50                      0.1798
+2.70                      0.1248
+2.90                      0.0725
+3.10                      0.0337
+3.30                      0.0161
+3.50                      0.0201
+3.70                      0.0393
+3.90                      0.0661
+4.10                      0.0943
+4.30                      0.1206
+4.50                      0.1436
+4.70                      0.1629
+4.90                      0.1789
+5.10                      0.1919
+5.30                      0.2026
+5.50                      0.2112
+5.70                      0.2182
+5.90                      0.2240
+6.10                      0.2287
+6.30                      0.2327
+6.50                      0.2359
+6.70                      0.2386
+6.90                      0.2409
+7.10                      0.2429
+7.30                      0.2446
+7.50                      0.2460
+7.70                      0.2473
+7.90                      0.2484
+8.10                      0.2494
+8.30                      0.2503
+8.50                      0.2512
+8.70                      0.2520
+8.90                      0.2527
+9.10                      0.2534
+9.30                      0.2541
+9.50                      0.2548
+9.70                      0.2554
+9.90                      0.2560
+2.30                      0.2795
+2.50                      0.2473
+2.70                      0.2118
+2.90                      0.1711
+3.10                      0.1266
+3.30                      0.0830
+3.50                      0.0472
+3.70                      0.0251
+3.90                      0.0189
+4.10                      0.0264
+4.30                      0.0432
+4.50                      0.0645
+4.70                      0.0869
+4.90                      0.1082
+5.10                      0.1273
+5.30                      0.1439
+5.50                      0.1581
+5.70                      0.1700
+5.90                      0.1800
+6.10                      0.1883
+6.30                      0.1953
+6.50                      0.2011
+6.70                      0.2059
+6.90                      0.2099
+7.10                      0.2133
+7.30                      0.2162
+7.50                      0.2187
+7.70                      0.2208
+7.90                      0.2225
+8.10                      0.2241
+8.30                      0.2254
+8.50                      0.2266
+8.70                      0.2277
+8.90                      0.2286
+9.10                      0.2294
+9.30                      0.2302
+9.50                      0.2309
+9.70                      0.2316
+9.90                      0.2322`;
+
+const SAMPLE_COLUMN_TEXT = `
+% Model:              Task_main - Copy.mph
+% Version:            COMSOL 6.1.0.282
+% Date:               Jan 1 2027, 19:59
+% Dimension:          1
+% Nodes:              39
+% Expressions:        2
+% Description:        Global
+% c_const/freq (µm)       Value         Value
+2.30                      0.4786        0.4687
+2.50                      0.4997        0.4703
+2.70                      0.5187        0.4860
+2.90                      0.5224        0.5025
+3.10                      0.5018        0.5095
+3.30                      0.4504        0.4996
+3.50                      0.3652        0.4675
+3.70                      0.2547        0.4097
+3.90                      0.1439        0.3270
+4.10                      0.0639        0.2290
+4.30                      0.0287        0.1354
+4.50                      0.0303        0.0674
+4.70                      0.0525        0.0340
+4.90                      0.0831        0.0305
+5.10                      0.1150        0.0459
+5.30                      0.1452        0.0706
+5.50                      0.1727        0.0983
+5.70                      0.1973        0.1257
+5.90                      0.2193        0.1514
+6.10                      0.2389        0.1749
+6.30                      0.2566        0.1962
+6.50                      0.2726        0.2154
+6.70                      0.2873        0.2327
+6.90                      0.3007        0.2485
+7.10                      0.3131        0.2630
+7.30                      0.3247        0.2762
+7.50                      0.3355        0.2885
+7.70                      0.3456        0.2999
+7.90                      0.3552        0.3105
+8.10                      0.3642        0.3204
+8.30                      0.3728        0.3298
+8.50                      0.3810        0.3386
+8.70                      0.3887        0.3470
+8.90                      0.3962        0.3549
+9.10                      0.4033        0.3625
+9.30                      0.4101        0.3697
+9.50                      0.4166        0.3766
+9.70                      0.4229        0.3833
+9.90                      0.4290        0.3896`;
+
+const SAMPLE_FORMATS = {
+  row: {
+    text: SAMPLE_FORMAT_TEXT,
+    desc: 'Multiple curve data appended in rows. This shortened example has 2 curves (n = 1.0 and 1.1), wavelength 2.3–9.9 µm in 0.2 steps. The wavelength resets when the next curve begins.'
+  },
+  column: {
+    text: SAMPLE_COLUMN_TEXT,
+    desc: 'Multiple curve data appended in columns. The first column is wavelength, shared by all curves; each following column is one curve. This example has 2 curves, wavelength 2.3–9.9 µm in 0.2 steps.'
+  }
+};
+
+// ---- Modal helpers for the "View Sample Format" popup ----
+function showSampleFormat(kind) {
+  const pre = document.getElementById('formatModalContent');
+  pre.textContent = SAMPLE_FORMATS[kind].text.trim();
+  pre.scrollTop = 0;
+  document.getElementById('formatModalDesc').textContent = SAMPLE_FORMATS[kind].desc;
+  document.getElementById('formatTabRow').classList.toggle('active', kind === 'row');
+  document.getElementById('formatTabColumn').classList.toggle('active', kind === 'column');
+}
+function openFormatModal() {
+  showSampleFormat('row');
+  document.getElementById('formatModalOverlay').style.display = 'flex';
+}
+function closeFormatModal() {
+  document.getElementById('formatModalOverlay').style.display = 'none';
+}
+
+// ---- Sweep mode toggle: "1 Parameter" (existing single-sweep flow) vs
+// "2 Parameters" (nested sweep: index parameter x structural parameter). ----
+function setSweepMode() {
+  const is2D = document.getElementById('mode2D').checked;
+
+  document.getElementById('oneDParamControls').style.display = is2D ? 'none' : 'flex';
+  document.getElementById('oneDParamRange').style.display = is2D ? 'none' : 'flex';
+  document.getElementById('twoDIndexControls').style.display = is2D ? 'flex' : 'none';
+  document.getElementById('twoDStructControls').style.display = is2D ? 'flex' : 'none';
+  document.getElementById('twoDOrderControls').style.display = is2D ? 'flex' : 'none';
+
+  document.getElementById('oneDGrid').style.display = is2D ? 'none' : 'grid';
+  document.getElementById('twoDGrid').style.display = is2D ? 'grid' : 'none';
+  document.getElementById('twoDMetrics').style.display = is2D ? 'block' : 'none';
+
+  // The 1D "alternate parameter" re-plot box only makes sense in 1D mode.
+  if (is2D) document.getElementById('altParamBox').style.display = 'none';
+
+  document.getElementById('metricsTable').style.display = is2D ? 'none' : (currentBlocks ? 'table' : 'none');
+  document.getElementById('summaryText').style.display = is2D ? 'none' : 'block';
+}
+
+// ---- Parameter range (start, step, end) helpers ----
+// Builds an inclusive numeric sequence from start to end (in either direction)
+// stepping by `step`. A small epsilon guards against floating-point drift
+// (e.g. 1 + 0.1*3 landing on 1.2999999999999998 instead of 1.3) causing the
+// loop to stop one value short of the intended endpoint.
+function generateRange(start, step, end) {
+  const values = [];
+  if (!isFinite(start) || !isFinite(step) || !isFinite(end) || step === 0) {
+    return values;
+  }
+  const dir = end >= start ? 1 : -1;
+  const signedStep = Math.abs(step) * dir;
+  const epsilon = Math.abs(step) * 1e-9;
+  const count = Math.floor((Math.abs(end - start) + epsilon) / Math.abs(step)) + 1;
+  for (let i = 0; i < count; i++) {
+    values.push(Math.round((start + i * signedStep) * 1e10) / 1e10);
+  }
+  return values;
+}
+
+// Reads the start/step/end fields of one range group and returns the sequence.
+// Blank start -> 1, blank step -> 0.1, blank end -> one value per curve (nFallback).
+function readRangeFields(group, nFallback) {
+  const q = r => group.querySelector('[data-role="' + r + '"]').value.trim();
+  const startStr = q('start'), stepStr = q('step'), endStr = q('end');
+  const start = startStr === '' ? 1 : parseFloat(startStr);
+  const step = stepStr === '' ? 0.1 : parseFloat(stepStr);
+  let end;
+  if (endStr !== '') end = parseFloat(endStr);
+  else if (nFallback > 0) end = start + step * (nFallback - 1);
+  else return [];
+  return generateRange(start, step, end);
+}
+
+// Parses "1, 1.1, 1.25" (commas, semicolons or spaces) into numbers.
+function parseManualValues(text) {
+  return String(text || '').split(/[,;\s]+/).map(parseFloat).filter(v => Number.isFinite(v));
+}
+
+// Returns the parameter values for whichever mode the group is in.
+// Empty input falls back to 1, 1.1, 1.2 ... (one value per detected curve).
+function getParamValues(startId, stepId, endId, nFallback) {
+  const group = document.getElementById(startId).closest('[data-range]');
+  let vals = (group.dataset.mode === 'manual')
+    ? parseManualValues(group.querySelector('[data-role="manual"]').value)
+    : readRangeFields(group, nFallback);
+  if (vals.length === 0 && nFallback > 0) vals = generateRange(1, 0.1, 1 + 0.1 * (nFallback - 1));
+  return vals;
+}
+
+function setRangeMode(group, mode) {
+  group.dataset.mode = mode;
+  const manual = mode === 'manual';
+  const btn = group.querySelector('.icon-btn');
+  const label = manual ? 'Use start, step, end' : 'Enter values manually';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  const hint = group.querySelector('[data-role="hint"]');
+  if (hint) hint.textContent = (manual ? hint.dataset.textManual : hint.dataset.textRange) || '';
+}
+
+// Icon button: swaps between start/step/end and a manual comma-separated list,
+// carrying the current values across so nothing has to be retyped.
+function toggleRangeMode(btn) {
+  const group = btn.closest('[data-range]');
+  const q = r => group.querySelector('[data-role="' + r + '"]');
+  if (group.dataset.mode !== 'manual') {
+    if (!q('manual').value.trim()) {
+      const vals = readRangeFields(group, currentBlocks ? currentBlocks.length : 0);
+      if (vals.length > 1 && vals.length <= 200) q('manual').value = vals.join(', ');
+    }
+    setRangeMode(group, 'manual');
+    q('manual').focus();
+  } else {
+    const vals = parseManualValues(q('manual').value);
+    if (vals.length > 1) {
+      const d = vals[1] - vals[0];
+      const even = d !== 0 && vals.every((v, i) => i === 0 || Math.abs((v - vals[i - 1]) - d) < 1e-9);
+      if (even) {
+        q('start').value = vals[0];
+        q('step').value = Math.round(Math.abs(d) * 1e10) / 1e10;
+        q('end').value = vals[vals.length - 1];
+      }
+    }
+    setRangeMode(group, 'range');
+  }
+}
+
+// Remember when the person edits a range so auto-detection never overwrites it.
+document.querySelectorAll('[data-range] input').forEach(el => {
+  el.addEventListener('input', () => { el.closest('[data-range]').dataset.touched = '1'; });
+});
+
+// ---- Load the built-in reference dataset without requiring a file upload ----
+function useReferenceFile() {
+  const blocks = loadBlocks(REFERENCE_DATA_TEXT);
+  if (blocks.length === 0) {
+    alert("Couldn't load the built-in reference dataset.");
+    return;
+  }
+
+  currentBlocks = blocks;
+  currentMetrics = computeMetrics(blocks);
+
+  // The reference dataset is a 5-curve refractive-index sweep, n = 1.0 - 1.4
+  document.getElementById('mode1D').checked = true;
+  setSweepMode();
+  document.getElementById('paramName').value = 'Refractive Index (n)';
+  document.getElementById('paramStart').value = '1.0';
+  document.getElementById('paramStep').value = '0.1';
+  document.getElementById('paramEnd').value = '1.4';
+  setRangeMode(document.querySelector('#oneDParamRange [data-range]'), 'range');
+  resetCurveSelection();
+  const paramName = document.getElementById('paramName').value;
+  const paramValues = [1.0, 1.1, 1.2, 1.3, 1.4];
+
+  const showDip = document.getElementById('showDipMarkers').checked;
+  renderTransmittance(currentBlocks, currentMetrics, showDip);
+  const fitResult = renderParamPlots(paramName, paramValues, currentMetrics, null, true);
+  primarySensitivity = fitResult.sensitivity;
+    primaryParamValues = paramValues;
+  primaryParamName = paramName;
+
+  document.getElementById('altParamBox').style.display = 'flex';
+  document.getElementById('refFileStatus').textContent =
+    '✓ Using built-in reference_plot.txt (5 curves, n = 1.0–1.4)';
+  setExportButtonsEnabled(true);
+}
+
+// ---- Export helpers ----
+function setExportButtonsEnabled(enabled) {
+  const csvBtn = document.getElementById('exportCsvBtn');
+  const pdfBtn = document.getElementById('exportPdfBtn');
+  csvBtn.disabled = !enabled;
+  pdfBtn.disabled = !enabled;
+
+  if (enabled) {
+    // Draw the user's eye to the now-usable export buttons right after
+    // Analyze finishes and the plots/table are populated. Restart the
+    // animation each time (re-analyzing, alt-param plots, etc.) by removing
+    // then re-adding the class on the next frame.
+    csvBtn.classList.remove('attn');
+    pdfBtn.classList.remove('attn');
+    void csvBtn.offsetWidth; // force reflow so the removal registers before re-adding
+    csvBtn.classList.add('attn');
+    pdfBtn.classList.add('attn');
+  } else {
+    csvBtn.classList.remove('attn');
+    pdfBtn.classList.remove('attn');
+  }
+}
+
+// Stop the attention animation as soon as the user notices/interacts with
+// either export button, so it doesn't keep pulsing forever after it's served its purpose.
+['exportCsvBtn', 'exportPdfBtn'].forEach(function (id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  ['mouseenter', 'click', 'focus'].forEach(function (evt) {
+    el.addEventListener(evt, function () {
+      document.getElementById('exportCsvBtn').classList.remove('attn');
+      document.getElementById('exportPdfBtn').classList.remove('attn');
+    });
+  });
+});
+
+// Export the metrics table as a CSV file.
+function exportTableAsCSV() {
+  const is2D = document.getElementById('mode2D').checked;
+  const table = document.getElementById(is2D ? 'metricsTable2D' : 'metricsTable');
+  if (table.style.display === 'none') {
+    alert('Analyze a data file first.');
+    return;
+  }
+  const rows = [...table.querySelectorAll('tr')];
+  const csv = rows.map(row =>
+    [...row.querySelectorAll('th, td')]
+      .map(cell => `"${cell.textContent.trim().replace(/"/g, '""')}"`)
+      .join(',')
+  ).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'mim_sensor_metrics.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// Export all four charts (including the custom transmittance legend) as a
+// single multi-page PDF, one chart per page. Uses html2canvas to rasterize
+// each .plot-card (so the plain-HTML legend is captured too, not just the
+// Plotly SVG) and jsPDF to assemble the pages.
+async function exportChartsAsPDF() {
+  if (!currentBlocks || !currentMetrics) {
+    alert('Analyze a data file first.');
+    return;
+  }
+  if (typeof html2canvas === 'undefined' || !window.jspdf) {
+    alert('PDF export libraries could not be loaded (no network access to cdnjs.cloudflare.com). Try again with an internet connection.');
+    return;
+  }
+
+  const btn = document.getElementById('exportPdfBtn');
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Exporting…';
+
+  try {
+    const { jsPDF } = window.jspdf;
+    const is2D = document.getElementById('mode2D').checked;
+    const cardIds = is2D
+      ? ['plotTransmittance2D', 'plotSensitivity2D', 'plotFoM2D', 'plotQuality2D', 'plotDipStrength2D']
+      : ['plotTransmittance', 'plotSensitivity', 'plotFoM', 'plotDipStrength'];
+    const pageWidth = 1000, pageHeight = 650;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [pageWidth, pageHeight] });
+
+    let first = true;
+    for (const id of cardIds) {
+      const el = document.getElementById(id);
+      const card = el ? el.closest('.plot-card') : null;
+      if (!card) continue;
+
+      const canvas = await html2canvas(card, {
+        backgroundColor: '#1e293b',
+        scale: 2,
+        useCORS: true,
+        ignoreElements: el => el.classList && (el.classList.contains('legend-actions') || el.classList.contains('off'))
+      });
+      const imgData = canvas.toDataURL('image/png');
+      const ratio = Math.min((pageWidth - 40) / canvas.width, (pageHeight - 40) / canvas.height);
+      const w = canvas.width * ratio;
+      const h = canvas.height * ratio;
+
+      if (!first) doc.addPage([pageWidth, pageHeight], 'landscape');
+      doc.addImage(imgData, 'PNG', (pageWidth - w) / 2, (pageHeight - h) / 2, w, h);
+      first = false;
+    }
+
+    doc.save('mim_sensor_charts.pdf');
+  } catch (err) {
+    console.error(err);
+    alert('Could not export charts as PDF: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+}
+
+
+// ---- Global state kept after a file is analyzed, so alternate parameters can be
+// plotted against the SAME extracted curve metrics without re-reading the file ----
+// Guards against "Plotly is not defined": happens if the CDN <script> tag
+// (cdn.plot.ly) couldn't load — e.g. no network access, or a sandboxed
+// preview environment that blocks outbound requests. In that case, still
+// populate the metrics table (useful on its own) but skip chart calls
+// instead of throwing an uncaught error, and tell the user once why.
+let plotlyWarned = false;
+function plotlyReady() {
+  if (typeof Plotly !== 'undefined') return true;
+  document.querySelectorAll('.plot-card').forEach(el => {
+    el.innerHTML = '<div style="color:#f87171;padding:24px;text-align:center;font-size:13px;line-height:1.6;">Plotly.js failed to load from cdn.plot.ly (no network access from this page). The metrics table below will still populate — open this file in a normal browser with internet access to see the charts.</div>';
+  });
+  if (!plotlyWarned) {
+    plotlyWarned = true;
+    alert('Plotly.js could not be loaded (no network access to cdn.plot.ly). Charts will be skipped, but the data will still be parsed and the metrics table will populate. Open this file in a browser with internet access to see the charts.');
+  }
+  return false;
+}
+
+let currentBlocks = null;
+let lastParamPlotArgs = null; // { paramName, paramValues, metrics, lockedSensitivity } — used to redraw on resize/rotation
+let currentMetrics = null; // { dipWavelengths, dipDepths, fwhms, qualityFactors, detectionAccuracies, nBlocks }
+let primaryParamValues = null; // parameter values of the primary plot, used to keep the locked sensitivity in step with curve selection
+let lastResults2D = null;
+let primarySensitivity = null; // sensitivity (µm/unit) from the primary parameter's linear fit
+let primaryParamName = '';
+
+// Load blocks logic adapted from Python
+function detectWavelengthUnit(lines) {
+  // The column-header comment is the last "%" line, e.g. "% c_const/freq (nm)   Value"
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i].trim();
+    if (!l.startsWith('%') && !l.startsWith('#')) continue;
+    const m = l.match(/\(\s*(nm|µm|μm|um|microns?)\s*\)/i);
+    if (m) return m[1].toLowerCase() === 'nm' ? 'nm' : 'um';
+  }
+  return null;
+}
+
+function loadBlocks(text) {
+  const lines = text.split('\n');
+  const validLines = [];
+
+  // Header says nm -> convert wavelength to µm (everything downstream is in µm)
+  const unit = detectWavelengthUnit(lines);
+  const toUm = unit === 'nm' ? (v => Math.round(v * 0.001 * 1e10) / 1e10) : (v => v);
+
+  // Filter out headers/comments
+  for (let line of lines) {
+    line = line.trim();
+    if (!line || line.startsWith('%') || line.startsWith('#')) continue;
+    const parts = line.split(/[\s,]+/).map(parseFloat).filter(v => !isNaN(v));
+    if (parts.length >= 2) {
+      validLines.push(parts);
+    }
+  }
+
+  if (validLines.length === 0) return [];
+
+  const numCols = validLines[0].length;
+  let blocks = [];
+
+  // Check if structure is Multi-Column Table (Structure B)
+  if (numCols > 2) {
+    const x = validLines.map(row => toUm(row[0]));
+    for (let col = 1; col < numCols; col++) {
+      const y = validLines.map(row => row[col]);
+      blocks.push({ x, y });
+    }
+  } else {
+    // Stacked single-column blocks (Structure A): a new curve starts wherever x drops back down
+    const xs = validLines.map(row => toUm(row[0]));
+    const ys = validLines.map(row => row[1]);
+    let start = 0;
+    for (let i = 1; i < xs.length; i++) {
+      if (xs[i] < xs[i - 1]) {
+        blocks.push({ x: xs.slice(start, i), y: ys.slice(start, i) });
+        start = i;
+      }
+    }
+    blocks.push({ x: xs.slice(start), y: ys.slice(start) });
+  }
+  blocks.convertedFromNm = (unit === 'nm');
+  return blocks;
+}
+
+// ---- Instant feedback when a file is chosen: curve count, range, auto-filled parameter end ----
+function showDetection(blocks) {
+  const el = document.getElementById('refFileStatus');
+  if (!el || !blocks || !blocks.length) return;
+  const x = blocks[0].x;
+  const fmt = v => String(+v.toFixed(3));
+  const n = blocks.length;
+  el.textContent = '✓ ' + n + (n === 1 ? ' curve' : ' curves') + ' detected, ' +
+    fmt(Math.min(...x)) + '–' + fmt(Math.max(...x)) + ' µm' +
+    (blocks.convertedFromNm ? ' (converted from nm)' : '');
+}
+
+// Start 1, step 0.1, end detected from the curve count (end = start + step × (curves − 1)).
+// Fields the person has edited themselves (or that were remembered) are left alone;
+// a typed manual list always wins.
+function autoFillPrimaryRange(n) {
+  const group = document.querySelector('#oneDParamRange [data-range]');
+  if (!group) return;
+  if (group.dataset.mode === 'manual' && group.querySelector('[data-role="manual"]').value.trim() !== '') return;
+  const f = r => group.querySelector('[data-role="' + r + '"]');
+  const num = (el, fallback) => { const v = parseFloat(el.value); return isFinite(v) ? v : fallback; };
+  if (!f('start').dataset.edited) f('start').value = 1;
+  if (!f('step').dataset.edited) f('step').value = 0.1;
+  if (!f('end').dataset.edited) {
+    const end = num(f('start'), 1) + num(f('step'), 0.1) * (n - 1);
+    f('end').value = Math.round(end * 1e10) / 1e10;
+  }
+}
+
+// Parsed once when a file is chosen; Analyze reuses it instead of parsing again.
+const blocksCache = { key: null, blocks: null };
+function fileKey(f) { return f.name + '|' + f.size + '|' + f.lastModified; }
+
+function onFileChosen(afterDetect) {
+  const file = document.getElementById('fileInput').files[0];
+  const status = document.getElementById('refFileStatus');
+  const follow = (typeof afterDetect === 'function') ? afterDetect : null;
+  if (!file) { status.textContent = ''; return; }
+  // a new file means a new curve count: let the end value be detected again
+  const endEl = document.querySelector('#oneDParamRange [data-role="end"]');
+  if (endEl) delete endEl.dataset.edited;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const blocks = loadBlocks(e.target.result);
+    blocksCache.key = fileKey(file);
+    blocksCache.blocks = blocks;
+    if (blocks.length && blocks.length <= MAX_CURVES) {
+      showDetection(blocks);
+      autoFillPrimaryRange(blocks.length);
+    } else {
+      status.textContent = '';
+    }
+    if (follow) follow();
+  };
+  reader.readAsText(file);
+}
+
+// ---- Drag & drop: drop a file anywhere on the page (it is analysed straight away) ----
+function putFileInInput(file, analyzeAfter) {
+  const input = document.getElementById('fileInput');
+  try {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    input.files = dt.files;
+  } catch (err) {
+    return false;
+  }
+  onFileChosen(analyzeAfter ? processData : null);
+  return true;
+}
+
+(function setupDragAndDrop() {
+  const box = document.getElementById('uploadGroup');
+  let depth = 0;
+  const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') !== -1;
+  window.addEventListener('dragenter', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth++;
+    box.classList.add('drop-target');
+  });
+  window.addEventListener('dragover', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();   // required, otherwise the browser would open the file instead
+    e.dataTransfer.dropEffect = 'copy';
+  });
+  window.addEventListener('dragleave', e => {
+    if (!hasFiles(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) box.classList.remove('drop-target');
+  });
+  window.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    depth = 0;
+    box.classList.remove('drop-target');
+    const file = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file) return;
+    if (!/\.(txt|csv|dat|data)$/i.test(file.name)) {
+      document.getElementById('refFileStatus').textContent = 'Drop a .txt, .csv or .dat file.';
+      return;
+    }
+    putFileInInput(file, true);
+  });
+  document.getElementById('fileInput').addEventListener('change', onFileChosen);
+})();
+
+// One natural cubic spline per curve. The plotted line, the dip marker, the dip
+// depth and FWHM are all read from it, so they agree at any zoom level.
+// Falls back to straight lines if x has repeats, there are too few points, or
+// the spline overshoots below zero on non-negative data.
+function makeSpline(x, y) {
+  const n = x.length;
+  const M = new Array(n).fill(0); // second derivatives (all zero = straight lines)
+  const increasing = x.every((v, i) => i === 0 || v > x[i - 1]);
+  if (increasing && n > 2) {
+    const c = new Array(n).fill(0), d = new Array(n).fill(0);
+    for (let i = 1; i < n - 1; i++) {
+      const h0 = x[i] - x[i - 1], h1 = x[i + 1] - x[i];
+      const rhs = 6 * ((y[i + 1] - y[i]) / h1 - (y[i] - y[i - 1]) / h0);
+      const p = 2 * (h0 + h1) - h0 * c[i - 1];
+      c[i] = h1 / p;
+      d[i] = (rhs - h0 * d[i - 1]) / p;
+    }
+    for (let i = n - 2; i > 0; i--) M[i] = d[i] - c[i] * M[i + 1];
+  }
+  // value at xv, which lies in the interval [x[i], x[i+1]]
+  const at = (i, xv) => {
+    const h = x[i + 1] - x[i];
+    if (!(h > 0)) return y[i];
+    const a = (x[i + 1] - xv) / h, b = 1 - a;
+    return a * y[i] + b * y[i + 1] + ((a * a * a - a) * M[i] + (b * b * b - b) * M[i + 1]) * h * h / 6;
+  };
+  // exact minimum inside interval i (roots of the derivative)
+  const minIn = i => {
+    const h = x[i + 1] - x[i];
+    let best = y[i] <= y[i + 1] ? { x: x[i], y: y[i] } : { x: x[i + 1], y: y[i + 1] };
+    if (!(h > 0)) return best;
+    const qa = (M[i + 1] - M[i]) / (2 * h);
+    const qb = M[i];
+    const qc = (y[i + 1] - y[i]) / h - h * (2 * M[i] + M[i + 1]) / 6;
+    let roots = [];
+    if (Math.abs(qa) < 1e-12) {
+      if (qb !== 0) roots = [-qc / qb];
+    } else {
+      const disc = qb * qb - 4 * qa * qc;
+      if (disc >= 0) roots = [(-qb + Math.sqrt(disc)) / (2 * qa), (-qb - Math.sqrt(disc)) / (2 * qa)];
+    }
+    for (const t of roots) {
+      if (t > 0 && t < h) {
+        const v = at(i, x[i] + t);
+        if (v < best.y) best = { x: x[i] + t, y: v };
+      }
+    }
+    return best;
+  };
+  if (y.every(v => v >= 0)) {
+    for (let i = 0; i < n - 1; i++) {
+      if (minIn(i).y < 0) { M.fill(0); break; }
+    }
+  }
+  return { at, minIn };
+}
+
+// Find the dip (resonance): lowest sample, then the spline minimum next to it.
+// idx/y = raw sample, xRefined/yRefined = point on the spline.
+function findDip(x, y) {
+  let dipIdx = 0;
+  for (let i = 1; i < y.length; i++) if (y[i] < y[dipIdx]) dipIdx = i;
+  const spline = makeSpline(x, y);
+  let best = { x: x[dipIdx], y: y[dipIdx] };
+  // a dip on the first or last sample is not a resolved resonance: leave it there
+  if (dipIdx > 0 && dipIdx < x.length - 1) {
+    for (const i of [dipIdx - 1, dipIdx]) {
+      const m = spline.minIn(i);
+      if (m.y < best.y) best = m;
+    }
+  }
+  return { idx: dipIdx, x: x[dipIdx], y: y[dipIdx], xRefined: best.x, yRefined: best.y, spline };
+}
+
+// Points for the plotted line: the spline sampled finely, plus the exact dip.
+function curveForPlot(x, y) {
+  const dip = findDip(x, y);
+  const n = x.length;
+  const sub = Math.max(1, Math.min(40, Math.ceil(2000 / n)));
+  const stride = Math.max(1, Math.ceil(n / 2000));
+  const px = [];
+  const py = [];
+  const add = (xv, yv) => { px.push(xv); py.push(yv); };
+  for (let i = 0; i < n - 1;) {
+    const nearDip = i >= dip.idx - 2 && i <= dip.idx + 1;
+    const next = nearDip ? i + 1 : Math.min(n - 1, i + stride, i < dip.idx - 2 ? dip.idx - 2 : n - 1);
+    const k = nearDip ? 40 : (stride > 1 ? 1 : sub);
+    for (let j = 0; j < k; j++) {
+      const xv = x[i] + (x[next] - x[i]) * j / k;
+      add(xv, j === 0 ? y[i] : dip.spline.at(i, xv));
+      const xn = x[i] + (x[next] - x[i]) * (j + 1) / k;
+      if (dip.xRefined > xv && dip.xRefined < xn) add(dip.xRefined, dip.yRefined);
+    }
+    i = next;
+  }
+  add(x[n - 1], y[n - 1]);
+  return { x: px, y: py };
+}
+
+// Calculate FWHM: half-depth crossings are found on the same spline
+function getFWHM(x, y, dip) {
+  const halfLevel = dip.yRefined + (Math.max(y[0], y[y.length - 1]) - dip.yRefined) / 2;
+
+  // bisection for the crossing inside [x[i], x[i+1]]
+  const cross = i => {
+    let lo = x[i], hi = x[i + 1];
+    const loBelow = y[i] < halfLevel;
+    for (let k = 0; k < 50; k++) {
+      const mid = (lo + hi) / 2;
+      if ((dip.spline.at(i, mid) < halfLevel) === loBelow) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+
+  let left = dip.idx;
+  while (left > 0 && y[left] < halfLevel) left--;
+  let right = dip.idx;
+  while (right < y.length - 1 && y[right] < halfLevel) right++;
+
+  // If a side never climbs back to half depth inside the data, it is extrapolated
+  // linearly from the last two samples (same as before): treat that FWHM with care.
+  const line = i => x[i] + (halfLevel - y[i]) * (x[i + 1] - x[i]) / (y[i + 1] - y[i]);
+  let xLeft = x[left];
+  if (left !== dip.idx) xLeft = y[left] >= halfLevel ? cross(left) : line(left);
+  let xRight = x[right];
+  if (right !== dip.idx) xRight = y[right] >= halfLevel ? cross(right - 1) : line(right - 1);
+  return Math.abs(xRight - xLeft);
+}
+
+// Linear regression (y = mx + c)
+function linearFit(x, y) {
+  const n = x.length;
+  let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+  for (let i = 0; i < n; i++) {
+    sumX += x[i];
+    sumY += y[i];
+    sumXY += x[i] * y[i];
+    sumX2 += x[i] * x[i];
+  }
+  const m = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+  const c = (sumY - m * sumX) / n;
+
+  const yMean = sumY / n;
+  let ssRes = 0, ssTot = 0;
+  for (let i = 0; i < n; i++) {
+    const fit = m * x[i] + c;
+    ssRes += Math.pow(y[i] - fit, 2);
+    ssTot += Math.pow(y[i] - yMean, 2);
+  }
+  const r2 = 1 - (ssRes / ssTot);
+  return { m, c, r2 };
+}
+
+// Compute per-curve resonance metrics from the raw blocks. This is independent
+// of which physical parameter the curves are eventually plotted against.
+function computeMetrics(blocks) {
+  const dipWavelengths = [];
+  const dipDepthsPct = [];
+  const fwhms = [];
+  const qualityFactors = [];
+  const detectionAccuracies = [];
+  const dipMarkerX = [];
+  const dipMarkerY = [];
+  const dipMarkerText = [];
+
+  blocks.forEach((b) => {
+    const dip = findDip(b.x, b.y);
+    const baseline = Math.max(b.y[0], b.y[b.y.length - 1]);
+    const depthPct = (baseline - dip.yRefined) * 100;
+    const fwhm = getFWHM(b.x, b.y, dip);
+    const qFactor = dip.xRefined / fwhm;
+    const detectionAccuracy = 1 / fwhm;
+
+    dipWavelengths.push(dip.xRefined);
+    dipDepthsPct.push(depthPct);
+    fwhms.push(fwhm);
+    qualityFactors.push(qFactor);
+    detectionAccuracies.push(detectionAccuracy);
+
+    dipMarkerX.push(dip.xRefined);
+    dipMarkerY.push(dip.yRefined);
+    dipMarkerText.push(`λ_res=${dip.xRefined.toFixed(4)} µm<br>T_min=${dip.yRefined.toFixed(4)}<br>Depth=${depthPct.toFixed(2)}%`);
+  });
+
+  return {
+    dipWavelengths, dipDepthsPct, fwhms, qualityFactors, detectionAccuracies,
+    dipMarkerX, dipMarkerY, dipMarkerText, nBlocks: blocks.length
+  };
+}
+
+// Hard ceiling on how many curves/blocks we'll ever try to hand to Plotly.
+
+const MAX_CURVES = 150;
+
+// ---- File parsing ----
+// A previous version of this file tried to parse in a background Web Worker
+// built from a blob: URL, to keep the tab responsive on very large files.
+// That approach is blocked by the Content-Security-Policy in several real
+// environments (including Claude's own sandboxed file preview, and many
+// corporate/managed browsers) with a SecurityError, and it was worth exactly
+// nothing if the calling code then had no fallback: the whole app just hung
+// forever on "Parsing file...". Given COMSOL exports here are, realistically,
+// at most a few tens of thousands of lines, plain synchronous parsing is
+// already fast (well under a second) and — critically — actually works
+// everywhere. Reads the file, then parses it, calling
+// callback(blocks, metrics) — blocks is null on failure (an alert is shown first).
+function parseFile(file, callback) {
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const t0 = performance.now();
+    const blocks = (blocksCache.key === fileKey(file)) ? blocksCache.blocks : loadBlocks(e.target.result);
+    const tBlocks = performance.now();
+    console.log(`loadBlocks: ${(tBlocks - t0).toFixed(1)} ms | file size: ${file.size} | blocks: ${blocks.length} | total points: ${blocks.reduce((n, b) => n + b.x.length, 0)}`);
+
+    if (blocks.length === 0) {
+      alert('No valid numeric data blocks were found in this file.');
+      callback(null, null);
+      return;
+    }
+
+    if (blocks.length > MAX_CURVES) {
+      alert(
+        `Parsed ${blocks.length} separate curves from this file — that's far more than a real parameter sweep should produce (limit: ${MAX_CURVES}), and trying to plot that many traces would freeze the page, so this has been stopped before rendering anything.\n\n` +
+        `This almost always means the x-column (wavelength) isn't staying strictly increasing within each real curve — for example noisy or duplicate values — so the block-detector reads nearly every point as the start of a new curve instead of following the actual sweep structure.\n\n` +
+        `Check the file layout (see "Expected File Formats"), and if it's a multi-column table (wavelength + one transmittance column per curve) make sure it isn't being misread as stacked single-column blocks.`
+      );
+      callback(null, null);
+      return;
+    }
+
+    const metrics = computeMetrics(blocks);
+    console.log(`computeMetrics: ${(performance.now() - tBlocks).toFixed(1)} ms | total: ${(performance.now() - t0).toFixed(1)} ms`);
+    callback(blocks, metrics);
+  };
+  reader.onerror = function () {
+    alert('Could not read the selected file.');
+    callback(null, null);
+  };
+  reader.readAsText(file);
+}
+
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+// Disables the Analyze/Use-Reference buttons and shows a status message while
+// a file is being read/parsed, so users get feedback instead of a frozen page.
+function setBusy(isBusy, message) {
+  const analyzeBtn = document.getElementById('analyzeBtn');
+  const refBtn = document.getElementById('useRefBtn');
+  if (analyzeBtn) analyzeBtn.disabled = isBusy;
+  if (refBtn) refBtn.disabled = isBusy;
+  const status = document.getElementById('parseStatus');
+  if (status) status.textContent = isBusy ? (message || 'Working…') : '';
+}
+
+function isMobileViewport() {
+  return window.innerWidth <= 640;
+}
+
+// Compact, multi-row horizontal legend shared by every plot so it never eats
+// more than ~15% of the chart area — small font, wraps below the plot instead
+// of stacking as one tall column or one long line.
+// Compact, wrapping horizontal legend shared by every plot
+// Compact, wrapping horizontal legend shared by every plot
+function compactLegend() {
+  const mobile = isMobileViewport();
+  return {
+    orientation: 'h',
+    x: 0.5,
+    xanchor: 'center',
+    y: mobile ? -0.35 : -0.22,
+    yanchor: 'top',
+    font: { size: mobile ? 8.5 : 10, color: '#1f2937' },
+    entrywidth: mobile ? 110 : undefined,
+    entrywidthmode: 'pixels', /* Always use 'pixels' so numeric values work on desktop & mobile */
+    itemwidth: mobile ? 20 : 30,
+    tracegroupgap: 2
+  };
+}
+
+// Reserves enough bottom margin (in px) for the x-axis tick labels + axis
+// title, PLUS however many rows the horizontal legend will actually wrap
+// into given the trace count — this is what keeps the legend from
+// overlapping the axis title, especially on narrow mobile screens where
+// each row fits fewer items so a curve-heavy plot (like transmittance,
+// with one entry per sweep value) wraps into several rows.
+function legendMargin(traceCount) {
+  const mobile = isMobileViewport();
+  const itemsPerRow = mobile ? 2 : 4;
+  const rows = Math.max(1, Math.ceil(traceCount / itemsPerRow));
+  const rowHeight = mobile ? 18 : 13;
+  const axisReserve = mobile ? 55 : 40; 
+  return axisReserve + (rows * rowHeight);
+}
+
+function scientificAxis(title, options) {
+  const opts = options || {};
+  const mobile = isMobileViewport();
+  return {
+    title: {
+      text: `<b>${title}</b>`,
+      standoff: opts.standoff || 18,
+      font: { size: mobile ? 13 : 16, color: '#1f2937', weight: 700 }
+    },
+    showline: true,
+    linecolor: '#1f2937',
+    linewidth: 1.5,
+    mirror: true,
+    nticks: opts.nticks || 6,
+    ticks: 'outside',
+    ticklen: 6,
+    tickwidth: 1.5,
+    tickcolor: '#1f2937',
+    tickfont: { size: mobile ? 11 : 13, color: '#1f2937', weight: 700 },
+    tickpad: 7,
+    gridcolor: 'rgba(31, 41, 55, 0.16)',
+    gridwidth: 1,
+    zeroline: false,
+    automargin: true
+  };
+}
+
+function plotTitle(text) {
+  return {
+    text: `<b>${text}</b>`,
+    font: { size: isMobileViewport() ? 14 : 16, color: '#1f2937', weight: 700 }
+  };
+}
+
+function scientificMargins(yLabelSize) {
+  const mobile = isMobileViewport();
+  return {
+    t: 44,
+    b: mobile ? 96 : 88,
+    l: mobile ? 78 : (yLabelSize || 82),
+    r: mobile ? 32 : 36
+  };
+}
+const RESPONSIVE_CONFIG = { responsive: true, displaylogo: false };
+
+// Render the transmittance plot; dip markers are optional and drawn subtly
+// (a small hollow ring rather than a bright star) when enabled.
+// Fixed color cycle so the custom HTML legend swatches always match the
+// actual line colors exactly (Plotly's auto-assigned colors aren't easy to
+// read back out reliably, so we assign them ourselves instead).
+const CURVE_COLOR_PALETTE = [
+  '#38bdf8', '#f87171', '#34d399', '#fbbf24', '#a78bfa',
+  '#f472b6', '#22d3ee', '#facc15', '#4ade80', '#fb923c',
+  '#818cf8', '#2dd4bf', '#e879f9', '#a3e635', '#60a5fa'
+];
+
+// ---- Curve selection: which curves are hidden, per plot (set of curve indices) ----
+const hiddenCurves = {};     // plotId -> Set of hidden curve indices
+const dipMarkerData = {};    // plotId -> { x, y, text, traceIndex } (full set of resonance markers)
+
+function resetCurveSelection() {
+  Object.keys(hiddenCurves).forEach(k => delete hiddenCurves[k]);
+}
+
+function hiddenSet(plotId) {
+  return hiddenCurves[plotId] || (hiddenCurves[plotId] = new Set());
+}
+
+// "Refractive Index (n)" -> "n", so chips read "n = 1.1". Longer/unit-style names are kept whole.
+function shortParamLabel(name) {
+  const m = String(name).match(/\(([^()]{1})\)\s*$/);
+  return m ? m[1] : name;
+}
+
+function visibleMarkers(dm, hidden) {
+  const keep = dm.x.map((_, i) => !hidden.has(i));
+  return {
+    x: dm.x.filter((_, i) => keep[i]),
+    y: dm.y.filter((_, i) => keep[i]),
+    text: dm.text.filter((_, i) => keep[i])
+  };
+}
+
+// Applies the current selection to the chips and to the live plot (no redraw, so zoom is kept).
+// Re-draws the metric plots and table from the currently selected curves (no re-analyze needed).
+function refreshSelectionPlots(plotId) {
+  if (plotId === 'plotTransmittance2D') {
+    if (lastResults2D) render2DParamPlots(lastResults2D.results, lastResults2D.structName, lastResults2D.idxName);
+    return;
+  }
+  if (!lastParamPlotArgs || !currentMetrics) return;
+  const a = lastParamPlotArgs;
+  if (primaryParamValues) {
+    // keep the "locked" primary sensitivity in step with the selection too
+    const hid = hiddenSet('plotTransmittance');
+    const n = Math.min(primaryParamValues.length, currentMetrics.nBlocks);
+    const xs = [], ys = [];
+    for (let i = 0; i < n; i++) if (!hid.has(i)) { xs.push(primaryParamValues[i]); ys.push(currentMetrics.dipWavelengths[i]); }
+    primarySensitivity = new Set(xs).size >= 2 ? linearFit(xs, ys).m : NaN;
+  }
+  const locked = (a.lockedSensitivity !== null && a.lockedSensitivity !== undefined) ? primarySensitivity : null;
+  renderParamPlots(a.paramName, a.paramValues, a.metrics, locked, a.isPrimary);
+}
+
+function applyCurveVisibility(plotId, legendId, nCurves) {
+  const hidden = hiddenSet(plotId);
+  document.querySelectorAll('#' + legendId + ' .legend-chip').forEach(chip => {
+    const on = !hidden.has(+chip.dataset.idx);
+    chip.classList.toggle('off', !on);
+    chip.setAttribute('aria-pressed', String(on));
+  });
+  refreshSelectionPlots(plotId);
+  if (typeof Plotly === 'undefined') return;
+  const gd = document.getElementById(plotId);
+  if (!gd || !gd.data) return;
+  const idx = Array.from({ length: nCurves }, (_, i) => i);
+  Plotly.restyle(gd, { visible: idx.map(i => !hidden.has(i)) }, idx);
+  const dm = dipMarkerData[plotId];
+  if (dm) {
+    const v = visibleMarkers(dm, hidden);
+    Plotly.restyle(gd, { x: [v.x], y: [v.y], text: [v.text] }, [dm.traceIndex]);
+  }
+}
+
+// Legend chips double as toggles: click to show / hide a curve; All / None for bulk changes.
+function renderCustomLegend(containerId, items, plotId) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const hidden = hiddenSet(plotId);
+  let count = 0;
+  const html = items.map(it => {
+    if (it.dip) {
+      return `<span class="legend-item"><span class="legend-swatch dip-swatch"></span><span>${it.label}</span></span>`;
+    }
+    const i = count++;
+    const off = hidden.has(i);
+    return `<button type="button" class="legend-chip${off ? ' off' : ''}" data-idx="${i}" aria-pressed="${!off}" title="Click to show or hide">` +
+      `<span class="legend-swatch" style="--c:${it.color}; background:${it.color}"></span><span>${it.label}</span></button>`;
+  }).join('');
+  const nCurves = count;
+  const actions = nCurves > 1
+    ? '<span class="legend-actions"><button type="button" class="legend-link" data-act="all">All</button><button type="button" class="legend-link" data-act="none">None</button></span>'
+    : '';
+  el.innerHTML = html + actions;
+  el.onclick = function (e) {
+    const chip = e.target.closest('.legend-chip');
+    const act = e.target.closest('[data-act]');
+    const hide = hiddenSet(plotId);
+    if (chip) {
+      const i = +chip.dataset.idx;
+      if (hide.has(i)) hide.delete(i); else hide.add(i);
+    } else if (act) {
+      hide.clear();
+      if (act.dataset.act === 'none') for (let i = 0; i < nCurves; i++) hide.add(i);
+    } else {
+      return;
+    }
+    applyCurveVisibility(plotId, containerId, nCurves);
+  };
+}
+
+function renderTransmittance(blocks, metrics, showDip) {
+  if (!plotlyReady()) return;
+  const plotId = 'plotTransmittance';
+  const paramName = document.getElementById('paramName').value;
+  const shortName = shortParamLabel(paramName);
+  const paramValues = getParamValues('paramStart', 'paramStep', 'paramEnd', blocks.length);
+  const hidden = hiddenSet(plotId);
+
+  const legendItems = [];
+
+  const transmittanceTraces = blocks.map((b, i) => {
+    const pVal = paramValues[i] !== undefined ? paramValues[i] : (i + 1);
+    const plotData = curveForPlot(b.x, b.y);
+    const color = CURVE_COLOR_PALETTE[i % CURVE_COLOR_PALETTE.length];
+    const label = `${shortName} = ${pVal}`;
+    legendItems.push({ color, label });
+    return {
+      x: plotData.x,
+      y: plotData.y,
+      mode: 'lines',
+      name: label,
+      visible: !hidden.has(i),
+      line: { shape: 'linear', color },
+      hoverlabel: { namelength: -1 }
+    };
+  });
+
+  if (showDip) {
+    const dm = { x: metrics.dipMarkerX, y: metrics.dipMarkerY, text: metrics.dipMarkerText, traceIndex: blocks.length };
+    dipMarkerData[plotId] = dm;
+    const v = visibleMarkers(dm, hidden);
+    transmittanceTraces.push({
+      x: v.x,
+      y: v.y,
+      mode: 'markers',
+      name: 'Resonance dip (λ_res)',
+      marker: {
+        symbol: 'circle-open',
+        size: 9,
+        color: '#facc15',
+        opacity: 0.85,
+        line: { width: 1.5, color: '#facc15' }
+      },
+      text: v.text,
+      hovertemplate: '%{text}<extra></extra>',
+      showlegend: false
+    });
+    legendItems.push({ dip: true, label: 'Resonance dip (λ_res)' });
+  } else {
+    delete dipMarkerData[plotId];
+  }
+
+  renderCustomLegend('transmittanceLegend', legendItems, plotId);
+
+  // Plotly's own legend is disabled here — the clickable HTML legend below the
+  // chart replaces it (it wraps reliably at any width and doubles as the curve selector).
+  Plotly.newPlot(plotId, transmittanceTraces, {
+    title: plotTitle(showDip ? 'Transmittance Spectrum' : 'Transmittance Spectrum'),
+    xaxis: scientificAxis('Wavelength (µm)'),
+    yaxis: scientificAxis('Transmittance'),
+    template: 'plotly_white',
+    plot_bgcolor: '#ffffff',
+    paper_bgcolor: '#ffffff',
+    showlegend: false,
+    margin: scientificMargins(82),
+    autosize: true
+  }, RESPONSIVE_CONFIG);
+}
+
+function onToggleDipMarkers() {
+  if (!currentBlocks || !currentMetrics) return; // nothing analyzed yet
+  const showDip = document.getElementById('showDipMarkers').checked;
+  renderTransmittance(currentBlocks, currentMetrics, showDip);
+}
+
+//Sensitivity under point by point
+let sensViewMode = 'linear'; // 'linear' | 'local'
+let sensUnitMode = 'nm';     // 'nm' | 'um'
+
+function setSensViewMode(mode) {
+  sensViewMode = mode;
+  if (lastParamPlotArgs && currentMetrics) refreshSelectionPlots('plotTransmittance');
+}
+
+function setSensUnitMode(unit) {
+  sensUnitMode = unit;
+  if (lastParamPlotArgs && currentMetrics) refreshSelectionPlots('plotTransmittance');
+}
+
+function computeLocalSensitivities(xs, ys) {
+  // Sort by parameter value so adjacent differences always move left-to-right
+  const pts = xs.map((x, i) => ({ x, y: ys[i] })).sort((a, b) => a.x - b.x);
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const dx = pts[i + 1].x - pts[i].x;
+    const dy = pts[i + 1].y - pts[i].y;
+    if (dx === 0 || !Number.isFinite(dx) || !Number.isFinite(dy)) continue;
+    const slopeUm = dy / dx;
+    segs.push({
+      x0: pts[i].x,
+      x1: pts[i + 1].x,
+      y0: pts[i].y,
+      y1: pts[i + 1].y,
+      midX: (pts[i].x + pts[i + 1].x) / 2,
+      midY: (pts[i].y + pts[i + 1].y) / 2,
+      slopeUm
+    });
+  }
+  return segs;
+}
+
+function renderSensitivityStrip(validParams, dipWavelengths, m, r2, canFit, segs) {
+  const el = document.getElementById('sensitivityStrip');
+  if (!el) return;
+
+  const mult = sensUnitMode === 'nm' ? 1000 : 1;
+  const unitLabel = sensUnitMode === 'nm' ? 'nm/unit' : 'µm/unit';
+  const dec = sensUnitMode === 'nm' ? 1 : 4;
+  const fmt = v => Number.isFinite(v) ? v.toFixed(dec) : '—';
+
+  // Total delta-shift from min parameter to max parameter
+  let deltaText = '—';
+  if (validParams.length >= 2) {
+    const pts = validParams.map((x, i) => ({ x, y: dipWavelengths[i] })).sort((a, b) => a.x - b.x);
+    const dUm = pts[pts.length - 1].y - pts[0].y;
+    deltaText = sensUnitMode === 'nm'
+      ? `${(dUm * 1000).toFixed(1)} nm`
+      : `${dUm.toFixed(4)} µm`;
+  }
+
+  let line2 = '';
+  if (sensViewMode === 'linear') {
+    line2 = canFit
+      ? `<strong>S:</strong> ${fmt(m * mult)} ${unitLabel} &nbsp;|&nbsp; <strong>R²:</strong> ${Number.isFinite(r2) ? r2.toFixed(4) : '—'} &nbsp;|&nbsp; <strong>Points:</strong> ${validParams.length}`
+      : 'Need at least 2 distinct points for linear fit.';
+  } else {
+    if (segs.length === 0) {
+      line2 = 'Need at least 2 distinct points for point-by-point slope.';
+    } else {
+      const vals = segs.map(s => s.slopeUm * mult);
+      const minV = Math.min(...vals);
+      const maxV = Math.max(...vals);
+      const avgV = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const steepest = segs.reduce((best, s) =>
+        Math.abs(s.slopeUm) > Math.abs(best.slopeUm) ? s : best
+      , segs[0]);
+      line2 = `<strong>Local S:</strong> ${fmt(minV)}–${fmt(maxV)} (avg ${fmt(avgV)}) ${unitLabel} &nbsp;|&nbsp; <strong>Max jump:</strong> ${steepest.x0}→${steepest.x1} (${fmt(steepest.slopeUm * mult)})`;
+    }
+  }
+
+  el.innerHTML = `
+    <div class="sens-row-top">
+      <div class="sens-toggle-group">
+        <button type="button" class="sens-pill${sensViewMode === 'linear' ? ' active' : ''}" onclick="setSensViewMode('linear')">Linear Fit</button>
+        <button type="button" class="sens-pill${sensViewMode === 'local' ? ' active' : ''}" onclick="setSensViewMode('local')">Point-by-point</button>
+      </div>
+      <div class="sens-toggle-group">
+        <span class="sens-delta">Δλ = ${deltaText}</span>
+        <button type="button" class="sens-pill${sensUnitMode === 'nm' ? ' active' : ''}" onclick="setSensUnitMode('nm')">nm/unit</button>
+        <button type="button" class="sens-pill${sensUnitMode === 'um' ? ' active' : ''}" onclick="setSensUnitMode('um')">µm/unit</button>
+      </div>
+    </div>
+    <div class="sens-row-bottom" title="Click Linear Fit or Point-by-point to switch">${line2}</div>
+  `;
+}
+// Render Sensitivity, FoM, and Dip Strength plots (+ the metrics table) against
+// whichever parameter is passed in — this is what makes the "alternate
+// parameter" feature possible, since it doesn't touch the raw blocks at all.
+function renderParamPlots(paramName, paramValues, metrics, lockedSensitivity, isPrimary) {
+  lastParamPlotArgs = { paramName, paramValues, metrics, lockedSensitivity, isPrimary };
+  const nBlocks = metrics.nBlocks;
+
+  const countNote = paramValues.length !== nBlocks
+    ? `<span style="color:var(--muted)">(${paramValues.length} values, ${nBlocks} curves)</span>`
+    : '';
+
+  // Only curves that are ticked in the transmittance legend feed the metrics, fit and table.
+  const hiddenSel = hiddenSet('plotTransmittance');
+  const nVals = Math.min(paramValues.length, nBlocks);
+  const keep = [];
+  for (let i = 0; i < nVals; i++) if (!hiddenSel.has(i)) keep.push(i);
+  const pick = arr => keep.map(i => arr[i]);
+  const selNote = keep.length < nVals
+    ? ` <span style="color:var(--muted)">(${keep.length} of ${nVals} curves selected)</span>`
+    : '';
+  const fx = (v, d) => Number.isFinite(v) ? v.toFixed(d) : '—';
+
+  const validParams = pick(paramValues);
+  const dipWavelengths = pick(metrics.dipWavelengths);
+  const dipDepthsPct = pick(metrics.dipDepthsPct);
+  const fwhms = pick(metrics.fwhms);
+  const qualityFactors = pick(metrics.qualityFactors);
+  const detectionAccuracies = pick(metrics.detectionAccuracies);
+  const formatWavelength = value =>
+    Number.isFinite(value) ? value.toFixed(6).replace(/\.?0+$/, '') : '—';
+
+  // A line needs at least two different x values
+  const canFit = new Set(validParams).size >= 2;
+  const { m, c, r2 } = canFit ? linearFit(validParams, dipWavelengths) : { m: NaN, c: NaN, r2: NaN };
+  const sensitivity = m; // µm per unit
+
+  const pMin = Math.min(...validParams);
+  const pMax = Math.max(...validParams);
+  const fitPointCount = 50;
+  const fitX = [];
+  const fitYSmooth = [];
+  for (let i = 0; i <= fitPointCount; i++) {
+    const xv = pMin + (pMax - pMin) * (i / fitPointCount);
+    fitX.push(xv);
+    fitYSmooth.push(m * xv + c);
+  }
+
+  const canPlot = plotlyReady();
+
+  // 2. Plot Sensitivity
+// 2. Plot Sensitivity (FoM below always stays tied to linear fit slope `m`)
+  const localSegs = computeLocalSensitivities(validParams, dipWavelengths);
+  const mult = sensUnitMode === 'nm' ? 1000 : 1;
+  const unitLabel = sensUnitMode === 'nm' ? 'nm/unit' : 'µm/unit';
+  const dec = sensUnitMode === 'nm' ? 1 : 4;
+
+  const sensTrace1 = {
+    x: validParams,
+    y: dipWavelengths,
+    mode: 'lines+markers',
+    type: 'scatter',
+    name: 'Simulated Dips',
+    marker: { color: '#ff4d4d', size: 9 },
+    line: { color: '#ff4d4d', width: 2, shape: sensViewMode === 'local' ? 'linear' : 'spline' }
+  };
+  const sensTrace2 = {
+    x: fitX,
+    y: fitYSmooth,
+    mode: 'lines',
+    name: `Fit: y=${m.toFixed(4)}x+${c.toFixed(4)}<br>(R²=${r2.toFixed(4)})`,
+    line: { color: '#38bdf8', width: 2 }
+  };
+  const localHoverTrace = {
+    x: localSegs.map(s => s.midX),
+    y: localSegs.map(s => s.midY),
+    mode: localSegs.length <= 7 ? 'markers+text' : 'markers',
+    type: 'scatter',
+    name: 'Local slope',
+    marker: { color: '#38bdf8', size: 6, symbol: 'diamond' },
+    text: localSegs.map(s => `${(s.slopeUm * mult).toFixed(dec)}`),
+    textposition: 'top center',
+    textfont: { size: 10, color: '#0f172a' },
+    hovertext: localSegs.map(s => `${s.x0}→${s.x1}: ${(s.slopeUm * mult).toFixed(dec)} ${unitLabel}`),
+    hovertemplate: '%{hovertext}<extra></extra>'
+  };
+
+  const sensTraces = sensViewMode === 'local'
+    ? (localSegs.length ? [sensTrace1, localHoverTrace] : [sensTrace1])
+    : (canFit ? [sensTrace1, sensTrace2] : [sensTrace1]);
+
+  if (canPlot) {
+    Plotly.newPlot('plotSensitivity', sensTraces, {
+      title: plotTitle('Sensitivity'),
+      xaxis: scientificAxis(paramName),
+      yaxis: scientificAxis('Resonant Wavelength (µm)'),
+      template: 'plotly_white',
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff',
+      legend: compactLegend(),
+      margin: scientificMargins(92),
+      autosize: true
+    }, RESPONSIVE_CONFIG);
+  }
+  renderSensitivityStrip(validParams, dipWavelengths, m, r2, canFit, localSegs);
+
+  // FoM Calculations — FoM = |sensitivity| / FWHM.
+  // By default "sensitivity" is the slope of THIS fit (λ_res vs whichever
+  // parameter is on the x-axis). But when a locked value is supplied (used
+  // when re-plotting against a structural parameter like radius, after the
+  // primary refractive-index sweep already gave a real bulk sensitivity),
+  // that fixed value is used for FoM instead — see lockedSensitivity below.
+  const usingLockedSensitivity = (lockedSensitivity !== null && lockedSensitivity !== undefined && !Number.isNaN(lockedSensitivity));
+  const sensitivityForFoM = usingLockedSensitivity ? lockedSensitivity : sensitivity;
+
+  const avgFwhm = fwhms.reduce((a, b) => a + b, 0) / fwhms.length;
+  const avgFoM = Math.abs(sensitivityForFoM) / avgFwhm;
+  const perCurveFoM = fwhms.map(f => Math.abs(sensitivityForFoM) / f);
+  const avgQ = qualityFactors.reduce((a, b) => a + b, 0) / qualityFactors.length;
+  const avgDA = detectionAccuracies.reduce((a, b) => a + b, 0) / detectionAccuracies.length;
+
+  // 3. Plot FoM — dashed reference baseline at 1.5. The y-range is computed
+  // dynamically from the actual data (instead of a hard-coded floor) so the
+  // curve never gets clipped out of view when plotted against a parameter
+  // whose sensitivity/FoM scale differs a lot from refractive index (e.g. radius).
+  const fomDataMin = Math.min(...perCurveFoM);
+  const fomDataMax = Math.max(...perCurveFoM);
+  const rangeLow = Math.min(1.5, fomDataMin) * 0.9;
+  const rangeHigh = Math.max(1.5, fomDataMax) * 1.1;
+  if (canPlot) {
+    Plotly.newPlot('plotFoM', [
+      {
+        x: validParams,
+        y: perCurveFoM,
+        mode: 'lines+markers',
+        name: 'FoM',
+        marker: { color: '#ff9900', size: 8 },
+        line: { shape: 'spline' }
+      },
+      {
+        x: isFinite(pMin) ? [pMin, pMax] : [],
+        y: isFinite(pMin) ? [1.5, 1.5] : [],
+        mode: 'lines',
+        name: 'Reference (FoM = 1.5)',
+        line: { color: '#94a3b8', width: 1.5, dash: 'dash' }
+      }
+    ], {
+      title: plotTitle(usingLockedSensitivity
+        ? `FoM vs ${paramName} [locked sensitivity from ${primaryParamName}]`
+        : `FoM vs ${paramName}`),
+      xaxis: scientificAxis(paramName),
+      yaxis: { ...scientificAxis('Figure of Merit (FoM)'), range: (isFinite(rangeLow) && isFinite(rangeHigh)) ? [rangeLow, rangeHigh] : undefined },
+      template: 'plotly_white',
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff',
+      legend: compactLegend(),
+      margin: scientificMargins(82),
+      autosize: true
+    }, RESPONSIVE_CONFIG);
+  }
+
+  // 4. Plot Dip Strength (%)
+  if (canPlot) {
+    Plotly.newPlot('plotDipStrength', [{
+      x: validParams,
+      y: dipDepthsPct,
+      mode: 'lines+markers',
+      name: 'Dip Strength',
+      marker: { color: '#00cc66', size: 8 },
+      line: { shape: 'spline' }
+    }], {
+      title: plotTitle(`Dip Strength vs ${paramName}`),
+      xaxis: scientificAxis(paramName),
+      yaxis: scientificAxis('Dip Strength (%)'),
+      template: 'plotly_white',
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff',
+      legend: compactLegend(),
+      margin: scientificMargins(82),
+      autosize: true
+    }, RESPONSIVE_CONFIG);
+  }
+
+  // Populate Table
+  document.getElementById('paramColHeader').textContent = paramName;
+  const tableBody = document.getElementById('metricsBody');
+  tableBody.innerHTML = '';
+  validParams.forEach((pv, idx) => {
+    tableBody.innerHTML += `
+      <tr>
+        <td>${keep[idx] + 1}</td>
+        <td>${pv}</td>
+        <td>${formatWavelength(dipWavelengths[idx])}</td>
+        <td>${fx(perCurveFoM[idx], 2)}</td>
+        <td>${dipDepthsPct[idx].toFixed(2)}%</td>
+        <td>${fwhms[idx].toFixed(4)}</td>
+        <td>${qualityFactors[idx].toFixed(2)}</td>
+        <td>${detectionAccuracies[idx].toFixed(4)}</td>
+        
+      </tr>
+    `;
+  });
+  document.getElementById('metricsTable').style.display = 'table';
+  document.getElementById('summaryText').innerHTML = `
+    <strong>Plotted against:</strong> ${paramName} |
+    <strong>Sensitivity [This fit]:</strong> ${fx(sensitivity * 1000, 3)} nm/unit |
+    ${usingLockedSensitivity ? `<strong>Sensitivity used for FoM [locked from ${primaryParamName}]:</strong> ${fx(sensitivityForFoM, 6)} µm/unit |` : ''}
+    <strong>Avg FWHM:</strong> ${fx(avgFwhm, 4)} µm |
+    <strong>Avg Q Factor:</strong> ${fx(avgQ, 2)} ${countNote}${selNote}
+  `;
+
+  return { sensitivity, r2 };
+}
+
+function processData() {
+  const fileInput = document.getElementById('fileInput');
+  if (!fileInput.files[0]) {
+    alert("Please select a COMSOL export .txt file first!");
+    return;
+  }
+
+  document.getElementById('refFileStatus').textContent = '';
+
+  const is2D = document.getElementById('mode2D').checked;
+  const file = fileInput.files[0];
+  setBusy(true, `Parsing ${file.name} (${formatBytes(file.size)})...`);
+
+  parseFile(file, function (blocks, metrics) {
+    setBusy(false);
+    if (!blocks) return; // error already alerted inside parseFile
+
+    currentBlocks = blocks;
+    currentMetrics = metrics;
+    resetCurveSelection();
+    showDetection(blocks);
+
+    if (is2D) {
+      process2DData(blocks);
+      return;
+    }
+
+    const paramName = document.getElementById('paramName').value;
+
+    // Blank start/step/end fields fall back to (1, 0.1, n) where n is the
+    // number of curves just detected in the file.
+    const paramValues = getParamValues('paramStart', 'paramStep', 'paramEnd', blocks.length);
+
+    const showDip = document.getElementById('showDipMarkers').checked;
+    renderTransmittance(currentBlocks, currentMetrics, showDip);
+    const fitResult = renderParamPlots(paramName, paramValues, currentMetrics, null, true);
+    primarySensitivity = fitResult.sensitivity;
+    primaryParamValues = paramValues;
+    primaryParamName = paramName;
+
+    document.getElementById('altParamBox').style.display = 'flex';
+    setExportButtonsEnabled(true);
+  });
+}
+
+// ============================================================
+// 2D NESTED SWEEP (index parameter x structural parameter)
+// ============================================================
+//
+// Groups the parsed curves by structural value, and within each structural
+// value, fits resonance wavelength vs the index parameter to get a real
+// per-structural-value sensitivity — exactly the g -> n-sweep -> lambda_res(n)
+// -> S(g) -> FoM(g), Q(g) pipeline. This is deliberately separate from the
+// 1D "alternate parameter" feature, which only relabels the SAME curves
+// against a different x-axis and cannot compute a per-group sensitivity.
+
+// Arrange blocks into per-structural-value groups according to the declared
+// file sweep order. Throws if the curve count doesn't match structValues x idxValues.
+function group2DBlocks(blocks, structValues, idxValues, order) {
+  const expected = structValues.length * idxValues.length;
+  if (blocks.length !== expected) {
+    throw new Error(
+      `Expected ${expected} curves (${structValues.length} structural x ${idxValues.length} index values) ` +
+      `but found ${blocks.length} in the file. Check the parameter ranges and try again.`
+    );
+  }
+
+  const groups = structValues.map(s => ({ structValue: s, items: [] }));
+  let ptr = 0;
+
+  if (order === 'struct_outer') {
+    // struct1: idx1,idx2,idx3 | struct2: idx1,idx2,idx3 | ...
+    for (let si = 0; si < structValues.length; si++) {
+      for (let ii = 0; ii < idxValues.length; ii++) {
+        groups[si].items.push({ indexValue: idxValues[ii], block: blocks[ptr++] });
+      }
+    }
+  } else {
+    // idx_outer: idx1: struct1,struct2,... | idx2: struct1,struct2,... | ...
+    for (let ii = 0; ii < idxValues.length; ii++) {
+      for (let si = 0; si < structValues.length; si++) {
+        groups[si].items.push({ indexValue: idxValues[ii], block: blocks[ptr++] });
+      }
+    }
+  }
+
+  return groups;
+}
+
+// For each structural-value group: fit lambda_res vs index parameter to get
+// sensitivity, and use the first index-value curve in that group as the
+// reference for FWHM / Q / dip strength (mirrors the Python pipeline).
+function analyze2DGroups(groups) {
+  return groups.map(g => {
+    const idxVals = g.items.map(it => it.indexValue);
+    const dips = g.items.map(it => findDip(it.block.x, it.block.y));
+    const lambdas = dips.map(d => d.xRefined);
+
+    const { m } = linearFit(idxVals, lambdas); // µm per index-unit
+    const sensitivity_nm = m * 1000;
+
+    const refItem = g.items[0];
+    const refDip = dips[0];
+    const fwhmRef = getFWHM(refItem.block.x, refItem.block.y, refDip);
+    const baseline = Math.max(refItem.block.y[0], refItem.block.y[refItem.block.y.length - 1]);
+    const dipPct = (baseline - refDip.yRefined) * 100;
+    const Q = refDip.xRefined / fwhmRef;
+    const FOM = Math.abs(sensitivity_nm) / (fwhmRef * 1000);
+
+    return {
+      structValue: g.structValue,
+      sensitivity_nm,
+      lambdaRef: refDip.xRefined,
+      fwhmRef,
+      FOM,
+      Q,
+      dipPct,
+      refBlock: refItem.block,
+      refIndexValue: refItem.indexValue,
+      nIndexPoints: idxVals.length
+    };
+  });
+}
+
+// Overview panel: one reference-curve spectrum per structural value (like
+// Fig. 13a) — reuses the same decimation/color palette as the 1D transmittance plot.
+function render2DTransmittance(results, structName) {
+  if (!plotlyReady()) return;
+  const legendItems = [];
+  const hidden = hiddenSet('plotTransmittance2D');
+  const traces = results.map((r, i) => {
+    const plotData = curveForPlot(r.refBlock.x, r.refBlock.y);
+    const color = CURVE_COLOR_PALETTE[i % CURVE_COLOR_PALETTE.length];
+    const label = `${structName} = ${r.structValue}`;
+    legendItems.push({ color, label });
+    return {
+      x: plotData.x,
+      y: plotData.y,
+      mode: 'lines',
+      name: label,
+      visible: !hidden.has(i),
+      line: { shape: 'linear', color },
+      hoverlabel: { namelength: -1 }
+    };
+  });
+  renderCustomLegend('transmittanceLegend2D', legendItems, 'plotTransmittance2D');
+  Plotly.newPlot('plotTransmittance2D', traces, {
+    title: plotTitle('Transmittance Spectrum (reference index value per structural value)'),
+    xaxis: scientificAxis('Wavelength (µm)'),
+    yaxis: scientificAxis('Transmittance'),
+    template: 'plotly_white',
+    plot_bgcolor: '#ffffff',
+    paper_bgcolor: '#ffffff',
+    showlegend: false,
+    margin: scientificMargins(82),
+    autosize: true
+  }, RESPONSIVE_CONFIG);
+}
+
+// Sensitivity / FoM / Q / Dip Strength, all plotted against the structural parameter.
+function render2DParamPlots(results, structName, idxName) {
+  lastResults2D = { results, structName, idxName };
+  const hid2 = hiddenSet('plotTransmittance2D');
+  const keepIdx = results.map((_, i) => i).filter(i => !hid2.has(i));
+  const allResults = results;
+  results = keepIdx.map(i => allResults[i]);
+  const canPlot = plotlyReady();
+  const structVals = results.map(r => r.structValue);
+  const sens = results.map(r => r.sensitivity_nm);
+  const fom = results.map(r => r.FOM);
+  const q = results.map(r => r.Q);
+  const dip = results.map(r => r.dipPct);
+  const formatWavelength = value =>
+    Number.isFinite(value) ? value.toFixed(6).replace(/\.?0+$/, '') : '—';
+
+  if (canPlot) {
+    Plotly.newPlot('plotSensitivity2D', [{
+      x: structVals, y: sens, mode: 'lines+markers', name: 'Sensitivity',
+      marker: { color: '#ff4d4d', size: 9 }, line: { color: '#ff4d4d', width: 2, shape: 'spline' }
+    }], {
+      title: plotTitle(`Sensitivity vs ${structName}`),
+      xaxis: scientificAxis(structName),
+      yaxis: scientificAxis(`Sensitivity (nm per unit ${idxName})`),
+      template: 'plotly_white',
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff',
+      legend: compactLegend(),
+      margin: scientificMargins(95), autosize: true
+    }, RESPONSIVE_CONFIG);
+
+    Plotly.newPlot('plotFoM2D', [{
+      x: structVals, y: fom, mode: 'lines+markers', name: 'FoM',
+      marker: { color: '#ff9900', size: 8 }, line: { shape: 'spline' }
+    }], {
+      title: plotTitle(`FoM vs ${structName}`),
+      xaxis: scientificAxis(structName),
+      yaxis: scientificAxis('Figure of Merit (FoM)'),
+      template: 'plotly_white',
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff',
+      legend: compactLegend(),
+      margin: scientificMargins(82), autosize: true
+    }, RESPONSIVE_CONFIG);
+
+    Plotly.newPlot('plotQuality2D', [{
+      x: structVals, y: q, mode: 'lines+markers', name: 'Q Factor',
+      marker: { color: '#a78bfa', size: 8 }, line: { shape: 'spline' }
+    }], {
+      title: plotTitle(`Quality Factor vs ${structName}`),
+      xaxis: scientificAxis(structName),
+      yaxis: scientificAxis('Quality Factor (Q)'),
+      template: 'plotly_white',
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff',
+      legend: compactLegend(),
+      margin: scientificMargins(82), autosize: true
+    }, RESPONSIVE_CONFIG);
+
+    Plotly.newPlot('plotDipStrength2D', [{
+      x: structVals, y: dip, mode: 'lines+markers', name: 'Dip Strength',
+      marker: { color: '#00cc66', size: 8 }, line: { shape: 'spline' }
+    }], {
+      title: plotTitle(`Dip Strength vs ${structName}`),
+      xaxis: scientificAxis(structName),
+      yaxis: scientificAxis('Dip Strength (%)'),
+      template: 'plotly_white',
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff',
+      legend: compactLegend(),
+      margin: scientificMargins(82), autosize: true
+    }, RESPONSIVE_CONFIG);
+  }
+
+  document.getElementById('structColHeader').textContent = structName;
+  const tbody = document.getElementById('metricsBody2D');
+  tbody.innerHTML = '';
+  results.forEach((r, idx) => {
+    tbody.innerHTML += `
+      <tr>
+        <td>${keepIdx[idx] + 1}</td>
+        <td>${r.structValue}</td>
+        <td>${r.sensitivity_nm.toFixed(3)}</td>
+        <td>${formatWavelength(r.lambdaRef)}</td>
+        <td>${r.fwhmRef.toFixed(4)}</td>
+        <td>${r.FOM.toFixed(4)}</td>
+        <td>${r.Q.toFixed(3)}</td>
+        <td>${r.dipPct.toFixed(2)}%</td>
+      </tr>
+    `;
+  });
+  document.getElementById('metricsTable2D').style.display = 'table';
+  document.getElementById('summaryText2D').innerHTML = `
+    <strong>Index parameter:</strong> ${idxName} (${allResults[0].nIndexPoints} values per structural point) |
+    <strong>Structural parameter:</strong> ${structName} |
+    <strong>Sweep order:</strong> ${document.getElementById('sweepOrder2D').value === 'struct_outer' ? 'structural outer, index inner' : 'index outer, structural inner'}
+  `;
+}
+
+function process2DData(blocks) {
+  const idxName = document.getElementById('idxParamName').value || 'Index Parameter';
+  const structName = document.getElementById('structParamName').value || 'Structural Parameter';
+  const order = document.getElementById('sweepOrder2D').value;
+
+  const idxValues = getParamValues('idxStart', 'idxStep', 'idxEnd', 0);
+  const structValues = getParamValues('structStart', 'structStep', 'structEnd', 0);
+
+  if (idxValues.length === 0 || structValues.length === 0) {
+    alert('Enter valid ranges for both the index parameter and the structural parameter (start/step/end).');
+    return;
+  }
+
+  let groups;
+  try {
+    groups = group2DBlocks(blocks, structValues, idxValues, order);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+
+  const results = analyze2DGroups(groups);
+
+  render2DTransmittance(results, structName);
+  render2DParamPlots(results, structName, idxName);
+
+  setExportButtonsEnabled(true);
+}
+
+function plotAlternateParam() {
+  if (!currentMetrics) {
+    alert("Analyze a data file first — the alternate parameter re-plots the same curves against a different axis.");
+    return;
+  }
+  const paramName2 = document.getElementById('paramName2').value;
+  const paramValues2 = getParamValues('paramStart2', 'paramStep2', 'paramEnd2', currentMetrics.nBlocks);
+
+  if (paramValues2.length === 0) {
+    alert("Enter at least one alternate parameter value first.");
+    return;
+  }
+
+  const lockChecked = document.getElementById('lockSensitivity').checked;
+  if (lockChecked && primarySensitivity === null) {
+    alert('No primary-parameter sensitivity available yet — analyze a file first, then come back and check "Lock sensitivity".');
+    return;
+  }
+  const lockedSensitivity = lockChecked ? primarySensitivity : null;
+
+  renderParamPlots(paramName2, paramValues2, currentMetrics, lockedSensitivity);
+}
+
+// Legend/margin sizing (compactLegend, legendMargin) is computed from
+// window.innerWidth at the moment each plot is drawn. Without this, rotating
+// a phone or resizing the window after analyzing a file would leave the old
+// spacing in place instead of adapting — so re-render the live plots
+// (debounced, so a drag-resize doesn't hammer Plotly on every pixel).
+let resizeRedrawTimer = null;
+window.addEventListener('resize', function () {
+  clearTimeout(resizeRedrawTimer);
+  resizeRedrawTimer = setTimeout(function () {
+    if (!currentBlocks || !currentMetrics) return;
+    const showDip = document.getElementById('showDipMarkers').checked;
+    renderTransmittance(currentBlocks, currentMetrics, showDip);
+    if (lastParamPlotArgs) {
+      renderParamPlots(
+        lastParamPlotArgs.paramName,
+        lastParamPlotArgs.paramValues,
+        lastParamPlotArgs.metrics,
+        lastParamPlotArgs.lockedSensitivity,
+        lastParamPlotArgs.isPrimary
+      );
+    }
+  }, 300);
+});
+
+// ---- Remember settings between visits (browser localStorage, this device only) ----
+// Saved: parameter names, start/step, 2D ranges, sweep type, checkboxes.
+// Not saved: the 1D end value and manual value lists — those belong to a specific file.
+(function rememberSettings() {
+  const KEY = 'mimSensorAnalyzer.settings.v1';
+  const FIELDS = ['paramName', 'paramStart', 'paramStep', 'paramName2',
+                  'idxParamName', 'idxStart', 'idxStep', 'idxEnd',
+                  'structParamName', 'structStart', 'structStep', 'structEnd', 'sweepOrder2D'];
+  const CHECKS = ['showDipMarkers', 'lockSensitivity'];
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  const write = (k, v) => { try { const s = read(); s[k] = v; localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} };
+  const $ = id => document.getElementById(id);
+
+  // values the person types are protected from auto-detection (end is re-detected per file)
+  ['paramStart', 'paramStep', 'paramEnd'].forEach(id => {
+    $(id).addEventListener('input', () => { $(id).dataset.edited = '1'; });
+  });
+
+  // restore
+  const saved = read();
+  FIELDS.forEach(id => {
+    if (saved[id] === undefined || !$(id)) return;
+    $(id).value = saved[id];
+    if (id === 'paramStart' || id === 'paramStep') $(id).dataset.edited = '1';
+  });
+  CHECKS.forEach(id => { if (saved[id] !== undefined && $(id)) $(id).checked = !!saved[id]; });
+  if (saved.mode === '2D') { $('mode2D').checked = true; setSweepMode(); }
+
+  // save
+  FIELDS.forEach(id => {
+    if (!$(id)) return;
+    $(id).addEventListener('input', () => write(id, $(id).value));
+    $(id).addEventListener('change', () => write(id, $(id).value));
+  });
+  CHECKS.forEach(id => $(id).addEventListener('change', () => write(id, $(id).checked)));
+  ['mode1D', 'mode2D'].forEach(id => $(id).addEventListener('change', () => write('mode', $('mode2D').checked ? '2D' : '1D')));
+})();
+</script>
+<script data-goatcounter="https://mimphotonics.goatcounter.com/count"
+        async src="https://gc.zgo.at/count.js"></script>
+</body>
+</html>
